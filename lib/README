@@ -1,0 +1,7 @@
+This is a library of functions which are used in both ciped and pkcipe,
+or are otherwise suited for general use.
+
+Nothing here should be non-portable or depend on configuration.
+
+There is no point in making this a shared library, given that its
+object size is well under 10k.

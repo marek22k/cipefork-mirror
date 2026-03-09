@@ -1,0 +1,22 @@
+#!/bin/sh
+# ip-down <interface> <myaddr> <daemon-pid> <local> <remote> <arg>
+
+# Sample of the ip-down script.
+# This is called with the same arguments as ip-up after the device was
+# closed. It can be used for removing proxyarps, or (like here)
+# for logging purposes, etc.
+
+umask 022
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+
+# Logging example
+now=`date "+%b %d %T"`
+echo "$now DOWN $*" >> /var/log/cipe.log
+
+# remove the daemon PID file
+rm -f /var/run/cipe/$6.pid /var/run/cipe/$1.pid
+
+# If the system runs gated, tell it what has happened
+#gdc interface
+
+exit 0

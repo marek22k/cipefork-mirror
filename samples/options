@@ -1,0 +1,18 @@
+# Surprise, this file allows comments (but only on a line by themselves)
+
+# This is probably the minimal set of options that has to be set
+
+# Without a "device" line, the device is picked dynamically
+
+# the peer's IP address
+ptpaddr		6.5.4.3
+# our CIPE device's IP address
+ipaddr		6.7.8.9
+# my UDP address. Note: if you set port 0 here, the system will pick
+# one and tell it to you via the ip-up script. Same holds for IP 0.0.0.0.
+me		bigred.inka.de:6789
+# ...and the UDP address we connect to. Of course no wildcards here.
+peer		blackforest.inka.de:6543
+# The static key. Keep this file secret!
+# The key is 128 bits in hexadecimal notation.
+key		3248fd20adf9c00ccf9ecc2393bbb3e4
