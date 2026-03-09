@@ -4,7 +4,7 @@
 
 	This code is in the public domain.
 
-	$Id: bf.h,v 1.4 2000/10/06 23:15:05 olaf Exp $
+	$Id: bf.h,v 1.5 2003/01/15 22:01:57 olaf81825 Exp $
 */
 
 #ifndef _BF_H_
@@ -15,9 +15,7 @@
    omit this include and insert an appropriate typedef
 */
 
-#ifdef __KERNEL__
 #include <asm/byteorder.h>
-#endif
 /* PORTABILITY: under non-Linux, omit this include.
    Generic, endian-neutral, slower C routines will be used instead of
    the assembler versions found in the kernel includes.

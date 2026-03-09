@@ -1,19 +1,36 @@
    CIPE - encrypted IP over UDP tunneling
    Copyright 1996-2001 Olaf Titz <olaf@bigred.inka.de>
 
-   Version 1.5
+   Version 1.6
 
-   This program is free software; you can redistribute it and/or
-   modify it under the terms of the GNU General Public License
-   as published by the Free Software Foundation; either version
-   2 of the License, or (at your option) any later version.
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; either version
+2 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+
+In addition, as a special exception, the copyright holder gives
+permission to link the code of PKCIPE with the OpenSSL project's
+OpenSSL library (or with modified versions of it that use the same
+license as the OpenSSL library), and distribute the linked
+executables. You must obey the GNU General Public License in all
+respects for all of the code used other than OpenSSL. If you modify
+this program, you may extend this exception to your version of the
+program, but you are not obligated to do so. If you do not wish to do
+so, delete this exception statement from your version.
 
 Documentation for this package is in the file "cipe.info", to be read
 with Emacs or the "info" program.
 
 The newest version of CIPE is available on
     http://sites.inka.de/~bigred/devel/cipe.html
-In case you want a hardcopy printout of the manual, you can also get
-the Texinfo source for the manual there.
 
-$Id: README,v 1.11 2001/02/06 23:00:40 olaf Exp $
+$Id: README,v 1.13 2004/08/04 13:51:13 olaf81825 Exp $

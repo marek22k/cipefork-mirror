@@ -8,10 +8,11 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: dsprintf.c,v 1.1 2000/11/30 22:12:41 olaf Exp $ */
+/* $Id: dsprintf.c,v 1.2 2002/05/30 11:40:18 olaf Exp $ */
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "cipelib.h"
 
 #define INITCHUNK 32

@@ -8,9 +8,10 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: socks5_open.c,v 1.2 2000/11/22 20:23:38 olaf Exp $ */
+/* $Id: socks5_open.c,v 1.3 2002/05/30 11:40:18 olaf Exp $ */
 
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <netinet/in.h>
 #include <sys/socket.h>

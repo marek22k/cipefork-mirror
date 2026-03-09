@@ -8,7 +8,7 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: pkcipe.h,v 1.10 2000/12/05 19:21:11 olaf Exp $ */
+/* $Id: pkcipe.h,v 1.12 2002/05/10 17:31:15 olaf Exp $ */
 
 #ifndef _PKCIPE_H_
 #define _PKCIPE_H_
@@ -29,9 +29,11 @@ extern void signInit(void);
 extern void vrfyInit(void);
 extern void setSendKey(const unsigned char *key);
 extern void setRecvKey(const unsigned char *key);
-extern int packetSend(int fd, unsigned char *d, int len);
+extern int packetSendP(int fd, unsigned char *d, int len, int prot);
+#define packetSend(f,d,l) packetSendP((f),(d),(l),protoVersion)
 extern int packetSendBN(int fd, int typ, const BIGNUM *a);
-extern int packetRecv(int fd, unsigned char *d, int len);
+extern int packetRecvP(int fd, unsigned char *d, int len, int prot);
+#define packetRecv(f,d,l) packetRecvP((f),(d),(l),protoVersion)
 extern BIGNUM *packetExtrBN(const unsigned char *d, int len);
 extern int signFinal(unsigned char *dst, int *len, const EVP_PKEY *key);
 extern int vrfyFinal(const unsigned char *dst, int len, const EVP_PKEY *key);
@@ -64,9 +66,11 @@ extern int vrfyFinal(const unsigned char *dst, int len, const EVP_PKEY *key);
 #define PKT_SIGN	(0x14)
 #define PKT_READY	(0x15)
 #define PKT_OPT_REQ	(0x16)
+#if 0
 #define PKT_OPT_ACK	(0x17)
 #define PKT_OPT_NAK	(0x18)
 #define PKT_OPT_REJ	(0x19)
+#endif
 
 typedef enum {
     Snonce=PKT_NONCE,
@@ -82,7 +86,7 @@ typedef enum {
 /* max length of identity name */
 #define MAXIDLEN	120
 
-#define MAX_SUPPORTED_PROTOCOL 2
+#define MAX_SUPPORTED_PROTOCOL 3
 
 extern int protoVersion;
 extern char *myIdentity;
@@ -103,6 +107,7 @@ extern int doProtocol(int fd, struct in_addr addr);
 
 extern int cipeSocket;
 extern void setOption(const char *n, const char *v, char oflag);
+extern const char* getOption(const char *n, char* oflag);
 extern void readOptions(FILE *f);
 extern pState negotiate(int fd, unsigned char *pkt, int len);
 extern pState ready(int fd);

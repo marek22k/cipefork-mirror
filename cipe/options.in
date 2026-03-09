@@ -2,7 +2,7 @@
 #
 # options.in - list of all options for ciped
 # Copyright 2000 Olaf Titz <olaf@bigred.inka.de>
-# $Id: options.in,v 1.4 2000/11/19 23:08:35 olaf Exp $
+# $Id: options.in,v 1.8 2004/08/04 13:51:14 olaf81825 Exp $
 
 # Each option is defined with an option line and followed by description.
 # Option line is "<name> <type> <required>".
@@ -13,6 +13,8 @@ device	str	no
 debug	bool
  Don't go background, use stderr instead of syslog.
  (Independent of the kernel driver debug option.)
+cipher  str     no
+ Name of encryption algorithm to use. Defaults to "blowfish" (built-in).
 ipaddr	addr	yes
  IP address of the CIPE device.
 ptpaddr	addr	(yes)
@@ -56,10 +58,18 @@ arg	str	no
  Argument to supply to @file{ip-up}, @file{ip-down}.
 maxerr	int	no
  Maximum number of errors before ciped exits. @xref{Error handling}.
+stayalive	bool
+ Do not exit on errors; just invoke ip-down and wait until the
+ connection comes up again, then invoke ip-up. NOTE: the piddir option
+ should be used in this case instead of writing PID files from ip-up.
+piddir	str	no
+ Directory to write pid-files to. PID files are named like the
+ device, with .pid appended. If not specified, pid files are not
+ written.
 tokxts	int	no
  Key exchange timestamp timeout. Default: 0 (no timestamps).
- Set this to 30 to prevent key exchange replay attacks, but only if the
- peer runs CIPE 1.2 or later and both system clocks are reasonably
+ Set this to 10 to prevent key exchange replay attacks, but only if the
+ peer runs CIPE 1.4.6 or later and both system clocks are reasonably
  synchronized.
 ping	int	no
  Frequency (in seconds) for keep-alive pings. Default is don't send any pings.
@@ -77,3 +87,8 @@ ifconfig bool
 checksum bool
  Use checksummed UDP carrier packets. Only necessary if the network
  does not like unchecksummed packets.
+ignoredf bool
+ Ignore the DF bit on IP packets and allow the encapsulated packet to be
+ fragmented.
+forcemtu bool
+ Disable PMTU and use device MTU.

@@ -10,7 +10,7 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: negotiate.c,v 1.11 2000/12/05 19:21:11 olaf Exp $ */
+/* $Id: negotiate.c,v 1.12 2002/05/10 17:31:15 olaf Exp $ */
 
 #include <errno.h>
 #include <fcntl.h>
@@ -67,6 +67,20 @@ void setOption(const char *n, const char *v, char oflag)
     else
 	p->val[0]='\0';
     p->oflag=oflag;
+}
+
+/* get value (and flag) for option */
+const char* getOption(const char* n, char* oflag)
+{
+    optlist* p;
+    for (p=opts; p; p=p->next)
+        if (!strcmp(p->nam, n))
+        {
+            if (oflag)
+                *oflag=p->oflag;
+            return p->val;
+        }
+    return NULL;
 }
 
 #if 0 /* not used by now */

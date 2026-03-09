@@ -10,7 +10,7 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: device.c,v 1.42 2000/11/19 23:08:34 olaf Exp $ */
+/* $Id: device.c,v 1.56 2004/08/03 08:21:17 olaf81825 Exp $ */
 
 #include "cipe.h"
 #include "version.h"
@@ -22,6 +22,7 @@
 #ifdef LINUX_21
 #include <asm/uaccess.h>
 #include <linux/rtnetlink.h>
+#include <linux/notifier.h>
 #else
 #define register_netdevice register_netdev
 #define unregister_netdevice unregister_netdev
@@ -32,23 +33,35 @@
 static const char driver_version[]=VERSION;
 
 struct cipe_ctrl **cipe_ctrls = NULL;
-#ifdef NO_DYNDEV
-int cipe_maxdev = 4;            /* changeable via insmod */
-#else
-int cipe_maxdev = 100;          /* changeable via insmod */
-#endif
+
+/* Parameters settable via insmod, from module.c */
+extern int cipe_maxdev;
 #ifdef DEBUG
-int cipe_debug = DEB_CALL;      /* changeable via insmod */
+extern int cipe_debug;
 #endif
 
 /* clear all potentially sensitive info and stats */
 static void cipe_zero_c(struct cipe *c)
 {
+#define freekey(K)                                              \
+    if (c->K) {                                                 \
+        cipe_free_tfm(c->K);                                    \
+        c->K = NULL;                                            \
+    }
+
+    /* clear and free keys */
+    freekey(key);
+    freekey(skey);
+    freekey(rkey);
+
+    /* clear other parameters */
+    /* NB. this nulls the key pointers */
     memset(&(c->peeraddr), 0,
            offsetof(struct cipe, udp_prot)-offsetof(struct cipe, peeraddr));
     /* reset these to sensible values */
     c->tmo_keyxchg = 10*HZ;
     c->tmo_keylife = 10*60*HZ;
+#undef freekey
 }
 
 /* weak but fast PRNG, used for padding only */
@@ -121,12 +134,17 @@ static int cipe_getpar(struct NET_DEVICE *dev, struct siocgifcippar *parm)
 {
     DEVTOCIPE(dev,c,-ENODEV);
 
-    parm->sockshost=c->sockshost;
-    parm->socksport=c->socksport;
+    memset(parm->socks, 0, sizeof(parm->socks));
+    if (c->sockshost&&c->socksport) {
+	parm->socks.sin_family=PF_INET;
+	parm->socks.sin_port=c->socksport;
+	parm->socks.sin_addr.s_addr=c->sockshost;
+    }
     parm->tmo_keyxchg=c->tmo_keyxchg/HZ;
     parm->tmo_keylife=c->tmo_keylife/HZ;
     parm->flags=c->flags;
     parm->cttl=c->cttl;
+    *parm->cname=0; /* currently no name info available */
     return 0;
 }
 #endif
@@ -135,10 +153,10 @@ static int cipe_setpar(struct NET_DEVICE *dev, struct siocsifcippar *parm)
 {
     DEVTOCIPE(dev,c,-ENODEV);
 
-    if (parm->sockshost)
-	c->sockshost=parm->sockshost;
-    if (parm->socksport)
-	c->socksport=parm->socksport;
+    if (parm->socks.sin_family==PF_INET) {
+	c->sockshost=parm->socks.sin_addr.s_addr;
+	c->socksport=parm->socks.sin_port;
+    }
     if (parm->tmo_keyxchg>10*60*HZ)
 	return -EINVAL;
     if (parm->tmo_keyxchg)
@@ -149,6 +167,23 @@ static int cipe_setpar(struct NET_DEVICE *dev, struct siocsifcippar *parm)
 	c->tmo_keylife=parm->tmo_keylife*HZ;
     c->flags=(parm->flags&CIPF_MASK_EXT)|(c->flags&CIPF_MASK_INT);
     c->cttl=parm->cttl;
+
+    printk(KERN_DEBUG "crypto_alloc_tfm `%s'\n", parm->cname);
+    if (!(c->key=cipe_alloc_tfm(parm->cname, CRYPTO_TFM_MODE_CBC)))
+        return(-ENXIO);
+    if (crypto_tfm_alg_blocksize(c->key)!=8||crypto_tfm_alg_ivsize(c->key)!=8)
+        printk(KERN_WARNING "%s: %s: unsupported cipher block size\n",
+               dev->name, parm->cname);
+    if (crypto_tfm_alg_ivsize(c->key)>MAXIVSIZE) {
+        printk(KERN_ERR "%s: %s: cipher ivsize too big\n",
+               dev->name, parm->cname);
+        return(-ENXIO);
+    }
+    if (!(c->skey=cipe_alloc_tfm(parm->cname, CRYPTO_TFM_MODE_CBC)))
+        return(-ENXIO);
+    if (!(c->rkey=cipe_alloc_tfm(parm->cname, CRYPTO_TFM_MODE_CBC)))
+        return(-ENXIO);
+
     dprintk(DEB_CALL, (KERN_DEBUG "%s: setpar %s:%d %ld %ld %04x %d\n",
                        dev->name,
                        cipe_ntoa(c->sockshost), ntohs(c->socksport),
@@ -161,49 +196,53 @@ static int cipe_setkey(struct NET_DEVICE *dev, struct siocsifcipkey *parm)
 {
     DEVTOCIPE(dev,c,-ENODEV);
 
+#define ExpandUserKey(K) \
+        crypto_cipher_setkey(c->K, parm->thekey, parm->keylen);
+#define NullKey(K) \
+        crypto_cipher_setkey(c->K, "\0\0\0\0\0\0\0\0", 8);
+
     dprintk(DEB_KXC, (KERN_INFO "%s: setkey %d\n", dev->name, parm->which));
+
     switch (parm->which) {
     case KEY_STATIC:
-	ExpandUserKey(parm->thekey, c->key_e);
-#if 0
-	dprintk(DEB_CRYPT, (KERN_DEBUG "ExpandUserKey: %08x\n",
-			    *(__u32*)(c->key_e)));
-#endif
-	InvertKey(c->key_e, c->key_d);
-	c->flags|=CIPF_HAVE_KEY;
+	ExpandUserKey(key);
+	c->flags|=CIPF_HAVE_KEY+CIPF_NOTIFY_DERR;
 	break;
     case KEY_SEND:
-	ExpandUserKey(parm->thekey, c->skey_e);
+	ExpandUserKey(skey);
 	c->timeskey=jiffies+c->tmo_keylife;
 	c->cntskey=0;
 	c->flags|=CIPF_HAVE_SKEY;
 	break;
     case KEY_RECV:
-	ExpandUserKey(parm->thekey, c->rkey_d);
-	InvertKey(c->rkey_d, c->rkey_d);
+	ExpandUserKey(rkey);
 	c->timerkey=jiffies+2*c->tmo_keylife; /* allow for fuzz */
 	c->cntrkey=0;
 	c->flags|=CIPF_HAVE_RKEY;
 	break;
     case KEY_STATIC+KEY_INVAL:
         c->flags&=~(CIPF_HAVE_KEY|CIPF_HAVE_SKEY|CIPF_HAVE_RKEY);
-	memset(&(c->key_e), 0, sizeof(c->key_e));
-	memset(&(c->key_d), 0, sizeof(c->key_d));
+        if (c->key)
+            NullKey(key);
 	break;
     case KEY_SEND+KEY_INVAL:
         c->flags&=~CIPF_HAVE_SKEY;
-	memset(&(c->skey_e), 0, sizeof(c->skey_e));
+        if (c->skey)
+            NullKey(skey);
 	c->timeskey=jiffies+c->tmo_keyxchg;
 	break;
     case KEY_RECV+KEY_INVAL:
         c->flags&=~CIPF_HAVE_RKEY;
-	memset(&(c->rkey_d), 0, sizeof(c->rkey_d));
+        if (c->rkey)
+            NullKey(rkey);
 	c->timerkey=jiffies+c->tmo_keyxchg;
 	break;
     default:
-	return -EINVAL;
+        return -EINVAL;
     }
     return 0;
+#undef ExpandUserKey
+#undef NullKey
 }
 
 static int cipe_alloc_dev(int n);
@@ -220,7 +259,7 @@ static int cipe_owner(struct cipe *c)
 	    tasklist_UNLOCK();
 	    return pid;
 	}
-	p=p->next_task;
+        p=next_task(p);
     } while (p!=current);
     tasklist_UNLOCK();
     return 0;
@@ -300,7 +339,7 @@ static int cipe_unalloc(struct NET_DEVICE *dev, struct siocsifcipall *parm)
 
 int cipe_dev_ioctl(struct NET_DEVICE *dev, struct ifreq *ifr, int cmd)
 {
-    int e=-EINVAL;
+    int e=-ENOTTY;
 
 #ifdef LINUX_21
 
@@ -310,15 +349,17 @@ int cipe_dev_ioctl(struct NET_DEVICE *dev, struct ifreq *ifr, int cmd)
 #define doioctl(nam,fun,str) {                                          \
     struct str parm;                                                    \
     dprintk(DEB_CALL, (KERN_INFO "%s: " nam "\n", dev->name));          \
-    if ((e=copy_from_user((void*)&parm,(void*)ifr->ifr_data,            \
-                          sizeof(parm)))<0)                             \
-        goto out;                                                       \
+    if (copy_from_user((void*)&parm,(void*)ifr->ifr_data,               \
+                       sizeof(parm))) {                                 \
+        e=-EFAULT; goto out; }                                          \
     if (parm.magic!=VERSION_MAGIC) {                                    \
         printk(KERN_WARNING "%s: ciped version mismatch\n", dev->name); \
         e=-EINVAL; goto out; }                                          \
     if ((e=fun(dev, &parm))<0)                                          \
         goto out;                                                       \
-    e=copy_to_user((void*)ifr->ifr_data, (void*)&parm, sizeof(parm));   \
+    if (copy_to_user((void*)ifr->ifr_data, (void*)&parm,                \
+                     sizeof(parm)))                                     \
+        e=-EFAULT;                                                      \
     goto out;                                                           \
   }
 
@@ -346,7 +387,7 @@ int cipe_dev_ioctl(struct NET_DEVICE *dev, struct ifreq *ifr, int cmd)
 
 #endif
 
-    cipe_use_module();
+    /*cipe_use_module();*/
     switch (cmd) {
 #ifdef SIOCGIFCIPPAR
     case SIOCGIFCIPPAR:
@@ -366,7 +407,7 @@ int cipe_dev_ioctl(struct NET_DEVICE *dev, struct ifreq *ifr, int cmd)
     }
 
  out:
-    cipe_unuse_module();
+    /*cipe_unuse_module();*/
     return e;
 
 #undef doioctl
@@ -383,8 +424,8 @@ int cipe_dev_open(struct NET_DEVICE *dev)
 
 void cipe_close(struct cipe *c)
 {
-    cipe_zero_c(c);
     dprintk(DEB_CALL, (KERN_INFO "%s: closed\n", c->dev->name));
+    cipe_zero_c(c);
     cipe_unuse_module();
 }
 
@@ -399,10 +440,10 @@ int cipe_dev_close(struct NET_DEVICE *dev)
     if (c->sock) {
 	dprintk(DEB_CALL, (KERN_INFO "%s: closing\n", c->dev->name));
 	/* Tell the attached socket we're going down */
-	c->sock->shutdown=SHUTDOWN_MASK;
-	c->sock->zapped=1;
-	c->sock->err=ENXIO;
-	c->sock->error_report(c->sock);
+	SOCK(c)->sk_shutdown=SHUTDOWN_MASK;
+	SOCK(c)->sk_zapped=1;
+	SOCK(c)->sk_err=ENXIO;
+	SOCK(c)->sk_error_report(SOCK(c));
 #ifdef LINUX_21
 	if (!cipe_owner(c)) {
 	    /* SHOULD NOT HAPPEN. Socket is probably left orphaned.
@@ -476,7 +517,9 @@ static int cipe_init_dev(struct NET_DEVICE *dev)
     dev->mtu		        = ETH_DATA_LEN
                                      -sizeof(struct sockshdr)
                                      -cipehdrlen
-                                     -cipefootlen;
+                                     -cipefootlen
+                                     -MAXIVSIZE;
+    /* cannot use c->cipher->ivsize here because not initialized */
 
 
 #ifdef LINUX_21
@@ -486,7 +529,9 @@ static int cipe_init_dev(struct NET_DEVICE *dev)
     dev->pa_alen	= 4;
     dev->metric         = 1;
 #endif
+#ifndef LINUX_25
     dev_init_buffers(dev);
+#endif
 
     /* New-style flags */
 #ifndef VER_ETH
@@ -522,7 +567,7 @@ static int cipe_alloc_dev(int n)
     cc->dev.name      = cc->name;
 #endif
     cc->dev.base_addr = n; /* dummy */
-    cc->dev.priv      = (void*)&(cc->cipe);
+    cc->dev.priv      = (void*)cc;
     cc->dev.next      = NULL;
     cc->dev.init      = cipe_init_dev; /* called by register_netdevice */
 
@@ -545,7 +590,7 @@ static int cipe_alloc_dev(int n)
     /* MAC address will be generated from IP as with PLIP. FC-FC-ip-ip-ip-ip */
     cc->dev.dev_addr[1]=cc->dev.dev_addr[0]=0xFC;
 #endif
-    memset(d->broadcast, 0xFF, ETH_ALEN);
+    memset(cc->dev.broadcast, 0xFF, ETH_ALEN);
     cc->dev.addr_len=ETH_ALEN;
 
     e=register_netdevice(&(cc->dev));
@@ -573,8 +618,33 @@ static void cipe_unalloc_dev(int n)
     }
     unregister_netdevice(&(cc->dev));
     cipe_ctrls[n]=NULL;
+#ifndef LINUX_21
     kfree(cc);
+#endif
 }
+
+/* For Linux 2.2 and later, the struct cipe_ctrl is freed
+   via a notifier. */
+#ifdef LINUX_21
+static int cipe_netdev_event(struct notifier_block *this, unsigned long event, void *ptr)
+{
+    struct NET_DEVICE *dev = ptr;
+    if (event == NETDEV_UNREGISTER) {
+        struct cipe_ctrl *cc = (struct cipe_ctrl *)dev->priv;
+        if (cc->cipe.magic!=CIPE_MAGIC) {
+            printk(KERN_WARNING DEVNAME ": Ouch: cipe_netdev_event() wrong struct\n");
+        } else {
+            printk(KERN_DEBUG DEVNAME ": freeing %s\n", cc->dev.name);
+            kfree(cc);
+        }
+    }
+    return NOTIFY_DONE;
+}
+
+static struct notifier_block netdev_notifier = {
+        .notifier_call  = cipe_netdev_event,
+};
+#endif
 
 int init_module(void)
 {
@@ -592,15 +662,15 @@ int init_module(void)
 
 #ifdef DEBUG
     printk(KERN_INFO
-	   DEVNAME ": CIPE driver vers %s (c) Olaf Titz 1996-2000, %d channels, debug=%d\n",
+	   DEVNAME ": CIPE driver vers %s (c) Olaf Titz 1996-2003, %d channels, debug=%d\n",
 	   driver_version, cipe_maxdev, cipe_debug);
 #else
     printk(KERN_INFO
-	   DEVNAME ": CIPE driver vers %s (c) Olaf Titz 1996-2000, %d channels\n",
+	   DEVNAME ": CIPE driver vers %s (c) Olaf Titz 1996-2003, %d channels\n",
 	   driver_version, cipe_maxdev);
 #endif
 
-    prnseed=(~jiffies)^CURRENT_TIME;
+    prnseed=(~jiffies)^CURRENT_TIME_SEC;
     cipe_ctrls = (struct cipe_ctrl **) kmalloc(sizeof(void*)*cipe_maxdev,
 					       GFP_KERNEL);
     if (!cipe_ctrls) {
@@ -609,6 +679,9 @@ int init_module(void)
 	return -ENOMEM;
     }
     memset(cipe_ctrls, 0, sizeof(void*)*cipe_maxdev);
+#ifdef LINUX_21
+    register_netdevice_notifier(&netdev_notifier);
+#endif
 #ifdef NO_DYNDEV
     {
         int i;
@@ -636,6 +709,8 @@ void cleanup_module(void)
     for (i=0; i<cipe_maxdev; ++i)
 	cipe_unalloc_dev(i);
     rtnl_UNLOCK();
+#ifdef LINUX_21
+    unregister_netdevice_notifier(&netdev_notifier);
+#endif
     kfree(cipe_ctrls);
 }
-

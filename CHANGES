@@ -1,8 +1,19 @@
+        User visible changes of this version since 1.5:
+
+- Runs under Linux 2.6.
+- Now uses the kernel crypto API (2.6, 2.4.23+) if wanted (--enable-cryptoapi).
+  In this case:
+  - Option "cipher" to select encryption algorithm, default is 
+    builtin (little-endian variant) Blowfish.
+  - Module is named cipc, daemon ciped-c.
+  - Not compatible with the old (kerneli.org, 2.4.x) crypto API.
+- Blowfish remains builtin in any case, IDEA taken out.
+
         User visible changes of this version since 1.4:
 
 - Ethernet device emulation is available (--enable-protocol=4).
   New options mask, bcast, hwaddr to set device parameters in this case.
-- The first, limited capability version of the PKCIPE package has been 
+- The first, limited capability version of the PKCIPE package has been
   integrated.
 - The sample ip-up and ip-down scripts have been changed for PKCIPE.
   If you use PKCIPE, you have to port these changes to your local scripts.

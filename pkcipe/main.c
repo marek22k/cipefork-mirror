@@ -10,7 +10,7 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: main.c,v 1.13 2001/01/04 23:04:38 olaf Exp $ */
+/* $Id: main.c,v 1.15 2003/05/10 20:07:44 olaf81825 Exp $ */
 
 #include <fcntl.h>
 #include <errno.h>
@@ -74,8 +74,8 @@ int doFD(int fd, struct in_addr addr)
     setSendKey(NULL);
     setRecvKey(NULL);
     sprintf(buf, "CIPE/%02d %-18.18s*", protoVersion, VERSION " " PVNOTE);
-    packetSend(fd, (unsigned char *)buf, MAGIC_STRING_LEN);
-    if (packetRecv(fd, buf, sizeof(buf))<6) {
+    packetSendP(fd, (unsigned char *)buf, MAGIC_STRING_LEN, 2);
+    if (packetRecvP(fd, buf, sizeof(buf), 2)<6) {
 	Log(LOG_INFO, "peer: no magic");
 	close(fd);
 	return 2;
@@ -106,7 +106,7 @@ int doClient(const char *hp, struct sockaddr_in *ra)
     }
     setsig(SIGALRM, tout);
     alarm(timeout);
-    if (connect(c, &sa, sizeof(sa))<0) {
+    if (connect(c, (struct sockaddr*)&sa, sizeof(sa))<0) {
 	perror("connect");
 	close(c);
 	return 1;
@@ -138,7 +138,7 @@ int doServer(int p, struct sockaddr_in *ra)
     sa.sin_family=AF_INET;
     sa.sin_port=htons(p);
     sa.sin_addr.s_addr=htonl(INADDR_ANY);
-    if (bind(l, &sa, sizeof(sa))<0) {
+    if (bind(l, (struct sockaddr*)&sa, sizeof(sa))<0) {
 	perror("bind");
 	close(l);
 	return 1;
@@ -152,7 +152,7 @@ int doServer(int p, struct sockaddr_in *ra)
     while (1) {
 	e=sizeof(sa);
         alarm(0);
-	if ((c=accept(l, &sa, &e))<0) {
+	if ((c=accept(l, (struct sockaddr*)&sa, &e))<0) {
 	    if (errno!=EINTR)
 		perror("accept");
 	    continue;
@@ -265,7 +265,7 @@ int main(int argc, char *argv[])
     } else {
 	struct sockaddr_in sa;
 	int ss=sizeof(sa);
-	if (getpeername(0, &sa, &ss)<0) {
+	if (getpeername(0, (struct sockaddr*)&sa, &ss)<0) {
 	    Log(LOG_ERR, "main: getsockname: %m");
 	    sa.sin_addr.s_addr=htonl(INADDR_ANY);
 	}

@@ -10,16 +10,13 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: config.h.in,v 1.5 2000/12/16 17:49:09 olaf Exp $ */
+/* $Id: config.h.in,v 1.6 2001/02/14 20:21:34 olaf Exp $ */
 
 /* The software version number of this package */
 #undef VERSION
 
 /* A short software version comment */
 #undef PVNOTE
-
-/* Protocol version spoken by this package */
-#undef PVERSION
 
 /* Default private key file */
 #undef KEYFILE

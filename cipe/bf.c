@@ -4,7 +4,7 @@
 
 	This code is in the public domain.
 
-	$Id: bf.c,v 1.4 2000/10/26 10:11:08 olaf Exp $
+	$Id: bf.c,v 1.7 2003/01/15 22:01:57 olaf81825 Exp $
 */
 
 #include "bf.h"
@@ -14,6 +14,27 @@
 #include <linux/string.h>
 #else
 #include <string.h>
+#undef BF_YIELD
+#endif
+
+#ifdef BF_YIELD
+#include <linux/version.h>
+#include <linux/sched.h>
+inline void Blowfish_yield(void)
+{
+#if LINUX_VERSION_CODE >= 0x020500
+    if (need_resched())
+	schedule();
+#else
+#if LINUX_VERSION_CODE >= 0x020100
+    if (current->need_resched)
+	schedule();
+#else
+    if (need_resched)
+	schedule();
+#endif
+#endif
+}
 #endif
 
 #ifndef ASM_BF_Crypt
@@ -210,6 +231,9 @@ void Blowfish_ExpandUserKey(const char *userKey, int userKeyLen,
     memcpy(key+18, Blowfish_Init_Key+18, 4096);
     for (i=0; i<1042; i+=2) {
 	_N_Blowfish_Encrypt(d, d, key);
+#ifdef BF_YIELD
+	Blowfish_yield();
+#endif
 	key[i]=((__u32 *)d)[0];
 	key[i+1]=((__u32 *)d)[1];
     }

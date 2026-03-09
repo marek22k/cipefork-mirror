@@ -10,7 +10,7 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: lock.c,v 1.5 2000/11/30 22:12:40 olaf Exp $ */
+/* $Id: lock.c,v 1.6 2003/07/22 19:35:26 olaf81825 Exp $ */
 
 #include <fcntl.h>
 #include <string.h>
@@ -37,7 +37,7 @@ static int writeint(int fd, int n)
 {
     char buf[16];
     int i=snprintf(buf, sizeof(buf), "%11d\n", n);
-    return write(fd, buf, i);
+    return xwrite(fd, buf, i);
 }
 
 static char *master=NULL;

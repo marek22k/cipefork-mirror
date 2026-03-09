@@ -44,6 +44,7 @@ dnl AX_PUSH
 dnl save the contents of CFLAGS etc.
 AC_DEFUN(AX_PUSH, [dnl
 ax_stack=`expr 0$ax_stack + 1`
+AX_SAVE(CC)
 AX_SAVE(CFLAGS)
 AX_SAVE(CPPFLAGS)
 AX_SAVE(LDFLAGS)
@@ -53,6 +54,7 @@ AX_SAVE(LIBS)
 dnl AX_POP
 dnl restore the contents of CFLAGS etc.
 AC_DEFUN(AX_POP, [dnl
+AX_RESTORE(CC)
 AX_RESTORE(CFLAGS)
 AX_RESTORE(CPPFLAGS)
 AX_RESTORE(LDFLAGS)

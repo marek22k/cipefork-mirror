@@ -10,9 +10,11 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: ciped.c,v 1.49.2.1 2001/02/11 21:42:39 olaf Exp $ */
+/* $Id: ciped.c,v 1.63 2004/01/18 14:57:51 olaf81825 Exp $ */
 
+#ifndef CTLDIR
 #define CTLDIR "/etc/cipe"
+#endif
 
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -24,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <syslog.h>
+#include <time.h>
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <net/if_arp.h>
@@ -50,9 +53,6 @@ void usage(const char *p)
     exit(1);
 }
 
-/* FIXME: places marked *#* have byteorder conversion missing */
-/* This is corrected in version 3 protocol */
-
 /* Statistics */
 struct kstat {
     int rreq, req, ind, indb, ack, ackb, bogus;
@@ -63,13 +63,8 @@ int devnum = -1;
 int inetd = 0;
 int usesock = -1;
 
-#ifdef VER_CRC32
 typedef unsigned long crc;
 #define CRCFORM "%08lX"
-#else
-typedef unsigned short crc;
-#define CRCFORM "%04X"
-#endif
 
 /*** Locked memory structure, contains everything to do with keys */
 #define SECPOOL 256
@@ -108,6 +103,26 @@ void xmunlock(void *addr, size_t len)
 #define xmlock(a,l)
 #define xmunlock(a,l)
 #endif
+
+/* Configuration info structure */
+struct confinfo {
+    char cmd;
+    char fill[3];
+    char magic[4];
+    char protocol, crypto, swmaj, swmin;
+    char keyright;
+};
+
+struct confinfo myconfinfo = {
+    CT_CONF, "\0",
+    "CIPE", ProtocolVersion, CRNAMEC,
+    VERSION_MAJ, VERSION_MIN,
+#ifdef BUG_COMPATIBLE
+    0
+#else
+    1
+#endif
+};
 
 
 /*** Option parser ***/
@@ -286,13 +301,18 @@ int opendev(void)
     if (inetd) {
         f=0;
     } else if (usesock>=0) {
+#if 0
+        /* this seems to be unnecessary */
 	struct sockaddr_in sa;
 	memset(&sa, 0, sizeof(sa));
 	sa.sin_family=AF_UNSPEC;
 	f=usesock;
 	if (connect(f, (struct sockaddr *)&sa, sizeof(sa))<0) {
-	    err("opendev: disconnect");
+	    err("opendev: disconnect: %m");
 	}
+#else
+	f=usesock;
+#endif
     } else {
         if ((f=socket(AF_INET, SOCK_DGRAM, 0))<0) {
             Log(LOG_ERR, "opendev: socket: %m");
@@ -305,7 +325,7 @@ int opendev(void)
 	Log(LOG_NOTICE, "opendev: setsockopt: %m");
     if (!OA(me)) {
 	if (!(OA(me)=malloc(sizeof(*OA(me)))))
-	    err("opendev: malloc");
+	    err("opendev: malloc: %m");
 	OA(me)->sin_family=AF_INET;
 	OAaddr(me).s_addr=INADDR_ANY;
 	OAport(me)=0;
@@ -313,11 +333,11 @@ int opendev(void)
     if (!inetd) {
 	if (usesock<0) {
 	    if (bind(f, (struct sockaddr *)OA(me), sizeof(*OA(me)))<0)
-		err("opendev: bind");
+		err("opendev: bind: %m");
 	}
         if (OA(peer)) {
             if (connect(f, (struct sockaddr *)OA(peer), sizeof(*OA(peer)))<0)
-                err("opendev: bind");
+                err("opendev: connect: %m");
         } else
             amiss("peer");
     }
@@ -343,7 +363,7 @@ int opendev(void)
         d.num=-1;
     }
     if (ioctl_alloc(f, DEVNAME "0", &d)<0)
-        err("opendev: alloc");
+        err("opendev: alloc: %m");
     strcpy(device, d.name);
     devnum=d.num;
     dprintf(("Using %s index %d\n", device, devnum));
@@ -351,10 +371,8 @@ int opendev(void)
 
     /* Set the CIPE operation parameters */
     memset(&p, 0, sizeof(p));
-    if (OA(socks)) {
-	p.sockshost=OAaddr(socks).s_addr;
-	p.socksport=OAport(socks);
-    }
+    if (OA(socks))
+	p.socks=*OA(socks);
     p.tmo_keyxchg=OI(tokxc);
     p.tmo_keylife=OI(tokey);
     p.flags=CIPF_MAY_STKEY;
@@ -364,9 +382,19 @@ int opendev(void)
         p.flags|=CIPF_MAY_DYNIP;
     if (OI(checksum))
 	p.flags|=CIPF_DO_CSUM;
+    if (OI(ignoredf))
+    	p.flags|=CIPF_IGNORE_DF;
+    if (OI(forcemtu))
+    	p.flags|=CIPF_FORCE_MTU;
     p.cttl=OI(cttl);
+    if (OS(cipher)) {
+        strncpy(p.cname, OS(cipher), sizeof(p.cname)-5);
+    } else {
+        strcpy(p.cname, "blowfish-internal");
+    }
+    myconfinfo.crypto=p.cname[0];
     if (ioctl_setpar(f, device, &p)<0)
-	err("opendev: setpar");
+	err("opendev: setpar: %m");
 
     /* Set the key */
     if (OS(key)) {
@@ -390,7 +418,7 @@ int opendev(void)
 #endif
         LM->sio.keylen=userKeySize;
 	if (ioctl_setkey(f, device, &LM->sio)<0)
-	    err("opendev: setkey");
+	    err("opendev: setkey: %m");
     } else {
 	if (!OI(nokey))
 	    amiss("key");
@@ -399,7 +427,7 @@ int opendev(void)
     /* Perform attach */
     a.fd=f;
     if (ioctl_attach(f, device, &a)<0)
-	err("opendev: attach");
+	err("opendev: attach: %m");
 
     if (OI(ifconfig))
 	return f;
@@ -407,39 +435,39 @@ int opendev(void)
     /* Perform ifconfig */
     strcpy(r.ifr_name, device);
     if (ioctl(f, SIOCGIFFLAGS, &r)<0)
-	err("opendev: SIOCGIFFLAGS");
+	err("opendev: SIOCGIFFLAGS: %m");
     iffl=r.ifr_flags;
     if (OA(ipaddr)) {
 	memcpy(&r.ifr_addr, OA(ipaddr), sizeof(*OA(ipaddr)));
 	if (ioctl(f, SIOCSIFADDR, &r)<0)
-	    err("opendev: SIOCSIFADDR");
+	    err("opendev: SIOCSIFADDR: %m");
     } else
 	amiss("ipaddr");
     if (OA(ptpaddr)) {
 	memcpy(&r.ifr_dstaddr, OA(ptpaddr), sizeof(*OA(ptpaddr)));
 	if (ioctl(f, SIOCSIFDSTADDR, &r)<0)
-	    err("opendev: SIOCSIFDSTADDR");
+	    err("opendev: SIOCSIFDSTADDR: %m");
 	iffl|=IFF_POINTOPOINT;
     }
     if (OA(mask)) {
 	memcpy(&r.ifr_netmask, OA(mask), sizeof(*OA(mask)));
 	if (ioctl(f, SIOCSIFNETMASK, &r)<0)
-	    err("opendev: SIOCSIFNETMASK");
+	    err("opendev: SIOCSIFNETMASK: %m");
     }
     if (OA(bcast)) {
 	memcpy(&r.ifr_broadaddr, OA(bcast), sizeof(*OA(bcast)));
 	if (ioctl(f, SIOCSIFBRDADDR, &r)<0)
-	    err("opendev: SIOCSIFBRDADDR");
+	    err("opendev: SIOCSIFBRDADDR: %m");
     }
     if (OI(mtu)) {
 	r.ifr_mtu=OI(mtu);
 	if (ioctl(f, SIOCSIFMTU, &r)<0)
-	    err("opendev: SIOCSIFMTU");
+	    err("opendev: SIOCSIFMTU: %m");
     }
     if (OI(metric)) {
 	r.ifr_metric=OI(metric);
 	if (ioctl(f, SIOCSIFMETRIC, &r)<0)
-	    err("opendev: SIOCSIFMETRIC");
+	    err("opendev: SIOCSIFMETRIC: %m");
     }
     if (OS(hwaddr)) {
 	struct sockaddr sa;
@@ -447,12 +475,12 @@ int opendev(void)
 	gethex(OS(hwaddr), (unsigned char *)&sa.sa_data, ETH_ALEN);
 	memcpy(&r.ifr_hwaddr, &sa, sizeof(sa));
 	if (ioctl(f, SIOCSIFHWADDR, &r)<0)
-	    err("opendev: SIOCSIFHWADDR");
+	    err("opendev: SIOCSIFHWADDR: %m");
     }
     iffl|=IFF_UP|IFF_RUNNING;
     r.ifr_flags=iffl;
     if (ioctl(f, SIOCSIFFLAGS, &r)<0)
-	err("opendev: SIOCSIFFLAGS");
+	err("opendev: SIOCSIFFLAGS: %m");
 
     return f;
 
@@ -607,26 +635,6 @@ int sendctl(int f, const char *msg, int len, int v, int flags)
     return e;
 }
 
-/* Configuration info structure */
-struct confinfo {
-    char cmd;
-    char fill[3];
-    char magic[4];
-    char protocol, crypto, swmaj, swmin;
-    char keyright;
-};
-
-struct confinfo myconfinfo = {
-    CT_CONF, "\0",
-    "CIPE", ProtocolVersion, CRNAMEC,
-    VERSION_MAJ, VERSION_MIN,
-#ifdef BUG_COMPATIBLE
-    0
-#else
-    1
-#endif
-};
-
 /* handle control message */
 void ctrl(int f, char *msg, int len)
 {
@@ -707,7 +715,10 @@ static int dupcheck(crc c)
     return 0;
 }
 
-int errcnt;
+#define K_SUCCESS 1
+#define K_TIMEOUT 0
+#define K_HARDERR -1
+#define K_SOFTERR -2
 
 int kxchg(int f, int r)
 {
@@ -717,38 +728,34 @@ int kxchg(int f, int r)
     #define kx_typ       (LM->kxbuf[0])
     #define kx_nkind_key (LM->kxbuf+1)
     #define kx_ts        ntohl(*(time_t *)(LM->kxbuf+KEYXCHGTSPOS))
-#ifdef VER_CRC32
     #define get_kx_nkind_crc(x) memcpy((x), LM->kxbuf+1+userKeySize, 4)
     #define put_kx_nkind_crc(x) memcpy(LM->kxbuf+1+userKeySize, (x), 4)
     #define get_kx_nkack_crc(x) memcpy((x), LM->kxbuf+1, 4)
     #define put_kx_nkack_crc(x) memcpy(LM->kxbuf+1, (x), 4)
-#else
-    #define get_kx_nkind_crc(x) memcpy((x), LM->kxbuf+1+userKeySize, 2)
-    #define put_kx_nkind_crc(x) memcpy(LM->kxbuf+1+userKeySize, (x), 2)
-    #define get_kx_nkack_crc(x) memcpy((x), LM->kxbuf+1, 2)
-    #define put_kx_nkack_crc(x) memcpy(LM->kxbuf+1, (x), 2)
-#endif
 
     if ((x=recv(f, LM->kxbuf, KEYXCHGBLKMIN, 0))<=0) {
 	if (errno==EAGAIN || errno==EINTR)
 	     /* This is normal, would be even after select */
-	    return 0;
+	    return K_TIMEOUT;
 	Log(LOG_INFO, "kxchg: recv: %m");
 	if (errno==ENXIO)
 	    /* Device was closed */
-	    return -1;
+	    return K_HARDERR;
 	/* allow for some amount of ECONNREFUSED etc. */
-	return (OI(maxerr)<0 ? 0 : --errcnt);
+	return K_SOFTERR;
     }
-    errcnt=OI(maxerr);
+#if 0
+    hexdump(LM->kxbuf, x);
+#endif
     if (LM->kxbuf[0]>=CT_DUMMY) {
         LM->kxbuf[55]='\0'; /* max length of message */
         ctrl(f, LM->kxbuf, x);
-        return 0;
+        return K_SUCCESS;
     }
     if (OI(tokxts) && (abs(time(0)-kx_ts)>OI(tokxts))) {
-        Log(LOG_NOTICE, "KX: timestamp error");
-        return 0;
+        Log(LOG_NOTICE, "KX: timestamp error: %02x %lx %x\n",
+            kx_typ, time(0), kx_ts);
+        return K_SUCCESS;
     }
     switch(kx_typ) {
     case NK_RREQ:
@@ -761,14 +768,10 @@ int kxchg(int f, int r)
 	kx_typ=NK_IND;
 	if (read(r, &LM->skey, userKeySize)!=userKeySize) {
 	    Log(LOG_ERR, "kxchg: read(r): %m");
-	    return -1;
+	    return K_HARDERR;
 	}
 	memcpy(kx_nkind_key, LM->skey, userKeySize);
-#ifdef VER_CRC32
-	LM->scrc=htonl(crc32(LM->skey, userKeySize));
-#else
-	LM->scrc=block_crc(LM->skey, userKeySize)); /*#*/
-#endif
+	LM->scrc=htonl(crc32(0, LM->skey, userKeySize));
         put_kx_nkind_crc(&LM->scrc);
 	dprintf(("KX: [NK_REQ] sending NK_IND " CRCFORM "\n", LM->scrc));
 	x=send(f, &LM->kxbuf, sizeof(LM->kxbuf), 0); e=errno;
@@ -780,11 +783,7 @@ int kxchg(int f, int r)
     case NK_IND:
         get_kx_nkind_crc(&c);
 	if (
-#ifdef VER_CRC32
-	    crc32(kx_nkind_key, userKeySize)==ntohl(c)
-#else
-	    block_crc(kx_nkind_key, userKeySize)==c /*#*/
-#endif
+	    crc32(0, kx_nkind_key, userKeySize)==ntohl(c)
 	    ) {
 	    if (dupcheck(c)) {
 		dprintf(("KX: [NK_IND] duplicate\n"));
@@ -798,8 +797,7 @@ int kxchg(int f, int r)
 		else {
 		    kx_typ=NK_ACK;
                     put_kx_nkack_crc(&c); /* XX */
-		    dprintf(("KX: [NK_IND] sending NK_ACK " CRCFORM "\n",
-			     c)); /*#*/
+		    dprintf(("KX: [NK_IND] sending NK_ACK " CRCFORM "\n", c));
 		    x=send(f, &LM->kxbuf, sizeof(LM->kxbuf), 0); e=errno;
 		}
 		++ks.ind;
@@ -811,7 +809,7 @@ int kxchg(int f, int r)
 	break;
     case NK_ACK:
         get_kx_nkack_crc(&c);
-	if (LM->scrc==c) { /*#*/
+	if (LM->scrc==c) {
 	    if (dupcheck(c)) {
 		dprintf(("KX: [NK_ACK] duplicate\n"));
 		++ks.ackb;
@@ -839,10 +837,50 @@ int kxchg(int f, int r)
 	errno=e;
 	Log(LOG_NOTICE, "kxchg: send: %m");
 	if (e==ENXIO)
-	    return -1;
-	x=(OI(maxerr)<0 ? 0 : --errcnt);
+	    return K_HARDERR;
+        return K_SOFTERR;
     }
-    return x;
+    return K_SUCCESS;
+}
+
+#define M_SUCCESS 1
+#define M_SOFTERR 0
+#define M_HARDERR -1
+
+int mainloop(int fd, int sd, int ur)
+{
+    int i, j;
+    time_t t;
+    while (1) {
+        i=kxchg(fd, ur);
+        if (i==K_HARDERR)
+            return M_HARDERR;
+        if (gotsig) {
+            Log(LOG_NOTICE, "%s", strsignal(gotsig));
+            return M_HARDERR;
+        }
+        if ((sd>=0) && ((j=eofsocks(sd)))) {
+            Log(LOG_NOTICE, "%s on socks connection", eofsocks_str[j]);
+            return M_HARDERR;
+        }
+        t=time(0);
+        if (t>=pongtime) {
+            Log(LOG_NOTICE, "keepalive timeout");
+            pongtime=MAXINT;
+            return M_SOFTERR;
+        }
+        if (t>=pingtime) {
+            char buf=CT_PING;
+            sendctl(fd, &buf, 1, 1, 0);
+            pingtime=t+OI(ping);
+            pongtime=t+OI(toping);
+        }
+        if (i==K_SUCCESS) {
+            return M_SUCCESS;
+        }
+        if (i==K_SOFTERR)
+            return M_SOFTERR;
+    }
 }
 
 /*** Call the ip-up, ip-down scripts ***/
@@ -886,9 +924,9 @@ void pspawn(char *s)
 
 int main(int argc, char *argv[])
 {
-    int i=1, ur, fd, sd=-1;
-    time_t t;
+    int i=1, ur, fd, sd=-1, isup, errcnt;
     pid_t pa=0;
+    char pidfile[128]="";
     char *st;
     char *pn=strrchr(argv[0], '/');
     if (pn)
@@ -910,6 +948,7 @@ int main(int argc, char *argv[])
     memset(LM, 0, sizeof(struct lockmem));
     xmlock(LM, sizeof(struct lockmem));
 
+    openlog(pn, LOG_CONS|LOG_NDELAY|LOG_PID, LOGFAC);
     /* Snarf options from: standard options file, user-supplied file and
        finally, command line */
     setopt_file(CTLDIR "/options", 0);
@@ -931,7 +970,8 @@ int main(int argc, char *argv[])
 	    (void) close(i);
 
     if (OI(debug)) {
-	printf("CIPE daemon vers %s (c) Olaf Titz 1996-2000\n",
+        closelog();
+	printf("CIPE daemon vers %s (c) Olaf Titz 1996-2003\n",
 	       daemon_version);
         logstderr=1;
 	dumpopt();
@@ -946,23 +986,19 @@ int main(int argc, char *argv[])
 	if (i) {
             /* wait until the child is ready - will send SIGUSR1 */
             while (1) {
-                pause();
-                if (gotsig==SIGCHLD) {
-                    int s;
-                    wait(&s);
+                int s;
+                if (wait(&s)==i)
                     exit(WIFEXITED(s)?WEXITSTATUS(s):255);
-                }
             }
 	    exit(0);
         }
+        setsig(SIGCHLD, SIG_DFL);
         /* re-lock after fork */
         xmlock(LM, sizeof(struct lockmem));
         pa=getppid();
-	openlog(pn, LOG_CONS|LOG_NDELAY|LOG_PID, LOGFAC);
-	/* don't let the syslog socket get in the way of the standard fds */
 	close(0); close(1); close(2);
 	setsid();
-	syslog(LOG_INFO, "CIPE daemon vers %s (c) Olaf Titz 1996-2000",
+	syslog(LOG_INFO, "CIPE daemon vers %s (c) Olaf Titz 1996-2003",
 	       daemon_version);
     }
 
@@ -971,7 +1007,6 @@ int main(int argc, char *argv[])
     setsig(SIGTERM, sighand);
     setsig(SIGPIPE, sighand);
     setsig(SIGUSR1, sighand);
-    errcnt=OI(maxerr);
     if ((ur=open("/dev/urandom", O_RDONLY))<0) {
 	Log(LOG_ERR, "open(/dev/urandom): %m"); exit(1);
     }
@@ -985,6 +1020,22 @@ int main(int argc, char *argv[])
     }
     if ((fd=opendev())<0)
 	exit(1);
+
+    /* write PID file - contains some PKCIPE compat magic */
+    if (OS(piddir) && strlen(OS(piddir))) {
+        FILE *f;
+        int j=snprintf(pidfile, sizeof(pidfile),
+                       "%s/%s.pid", OS(piddir),
+                       OS(arg) ? OS(arg) : device);
+        if (j<0 || j>sizeof(pidfile)) {
+            Log(LOG_ERR, "pidfile path too long"); exit(1);
+        }
+        if (!(f=fopen(pidfile, "w"))) {
+            Log(LOG_ERR, "open(pidfile): %m"); exit(1);
+        }
+        fprintf(f, "%d %s\n", getpid(), device);
+        fclose(f);
+    }
     pspawn(OS(ipup) ? OS(ipup) : CTLDIR "/ip-up");
 
     /* Set timer for periodic checks: ping, ping-timeout */
@@ -1018,28 +1069,28 @@ int main(int argc, char *argv[])
 #endif
 
     gotsig=0;
-    /* Main loop */
-    while (kxchg(fd, ur)>=0) {
-        if (gotsig) {
-            Log(LOG_NOTICE, "%s", strsignal(gotsig));
-            break;
+    isup=1;
+    errcnt=OI(maxerr);
+    if (OI(stayalive)) {
+        while ((i=mainloop(fd, sd, ur))!=M_HARDERR) {
+            if (i==M_SOFTERR && isup && OI(maxerr)>=0 && --errcnt<0) {
+                isup=0;
+                pspawn(OS(ipdown) ? OS(ipdown) : CTLDIR "/ip-down");
+            }
+            if (i==M_SUCCESS) {
+                errcnt=OI(maxerr);
+                if (!isup) {
+                    isup=1;
+                    pspawn(OS(ipup) ? OS(ipup) : CTLDIR "/ip-up");
+                }
+            }
         }
-	if ((sd>=0) && ((i=eofsocks(sd)))) {
-	    Log(LOG_NOTICE, "%s on socks connection", eofsocks_str[i]);
-	    break;
-	}
-        t=time(0);
-        if (t>=pongtime) {
-            Log(LOG_NOTICE, "keepalive timeout");
-            if (OI(maxerr)>=0 && (--errcnt<0))
+    } else {
+        while ((i=mainloop(fd, sd, ur))!=M_HARDERR) {
+            if (i==M_SOFTERR && OI(maxerr)>=0 && --errcnt<0)
                 break;
-            pongtime=MAXINT;
-        }
-        if (t>=pingtime) {
-            char buf=CT_PING;
-            sendctl(fd, &buf, 1, 1, 0);
-            pingtime=t+OI(ping);
-            pongtime=t+OI(toping);
+            if (i==M_SUCCESS)
+                errcnt=OI(maxerr);
         }
     }
     gotsig=-1;
@@ -1051,8 +1102,11 @@ int main(int argc, char *argv[])
     Log(LOG_INFO, "KX stats: rreq=%d, req=%d, ind=%d, indb=%d, ack=%d,"
         " ackb=%d, unknown=%d\n", ks.rreq, ks.req, ks.ind, ks.indb,
         ks.ack, ks.ackb, ks.bogus);
-    pspawn(OS(ipdown) ? OS(ipdown) : CTLDIR "/ip-down");
+    if (isup)
+        pspawn(OS(ipdown) ? OS(ipdown) : CTLDIR "/ip-down");
     closedev(fd);
+    if (pidfile[0])
+        unlink(pidfile);
     Log(LOG_INFO, "%s: daemon exiting", device);
     return 0;
 }

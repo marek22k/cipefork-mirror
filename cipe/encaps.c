@@ -10,152 +10,23 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: encaps.c,v 1.18 2000/09/13 21:46:41 olaf Exp $ */
+/* $Id: encaps.c,v 1.26 2004/03/06 22:16:41 olaf81825 Exp $ */
 
 #include "cipe.h"
 #include <asm/string.h>
 #include <linux/socket.h>
 
-static inline void xorbuf(part *dst, part *src)
-{
-    int i;
-    for (i=0; i<blockSize/sizeof(part); ++i)
-	*dst++^=*src++;
-}
-
-#ifdef Crypto_IDEA
-/* This seems to be the only way to typecast an array.
-   Important: GCC is able to swallow the overhead when optimizing. */
-static inline void ecb_enc(part *src, part *dst, Idea_Key k)
-{
-    Idea_Data *s=(Idea_Data *)src;
-    Idea_Data *d=(Idea_Data *)dst;
-    Idea_Crypt(*s, *d, k);
-}
-#define ecb_dec(s,d,k) ecb_enc(s,d,k)
-#endif
-
-#ifdef Crypto_Blowfish
-#define ecb_enc(s,d,k) L_Blowfish_Encrypt(s,d,k)
-#define ecb_dec(s,d,k) L_Blowfish_Decrypt(s,d,k)
-#endif
-
-#ifdef VER_BACK
-
-/* Encrypt/decrypt message in CBC mode backwards.
-   Key must be set up accordingly */
-static void cbc_b(unsigned char *msg, int len, Idea_Key *key, int dec)
-{
-    int i=len/blockSize;
-    unsigned char iv[blockSize], iw[blockSize];
-    part *p=(part*)(msg+len-blockSize);
-    part *q=(part*)iv;
-    part *r=(part*)iw;
-    part *s;
-
-    memset(iv, 0, blockSize);
-    if (dec) {
-	while (i-->0) {
-	    memcpy(r, p, blockSize);
-	    ecb_dec(p, p, key);
-	    xorbuf(p, q);
-	    s=q; q=r; r=s;
-	    p-=blockSize/sizeof(part);
-	}
-    } else {
-	while (i-->0) {
-	    xorbuf(p, q);
-	    ecb_enc(p, p, key);
-	    q=p;
-	    p-=blockSize/sizeof(part);
-	}
-    }
-}
-
-#else
-
-/*
-  CBC encryption/decryption routines.
-  Note: the block to encrypt includes the IV, while decryption swallows
-  the IV. Length is always including IV.
-*/
-
-#define partinc(p) ((p)+blockSize/sizeof(part))
-
-static void cbc_enc(unsigned char *msg, int len, Key * const key)
-{
-    part *p=(part *)msg;
-    int i=len/blockSize;
-
-#if 0
-    dprintk(DEB_CRYPT, (KERN_DEBUG "cbc_enc: %08x %08x ",
-			*((__u32*)partinc(msg)), *(__u32*)key));
-#endif
-    while (--i>0) {
-	xorbuf(partinc(p), p);
-	p=partinc(p);
-	ecb_enc(p, p, *key);
-    }
-#if 0
-    dprintk(DEB_CRYPT, ("%08x\n", *((__u32*)partinc(msg))));
-#endif
-}
-
-static void cbc_dec(unsigned char *msg, int len, Key * const key)
-{
-    part *p=(part *)msg;
-    int i=len/blockSize;
-    part r[blockSize/sizeof(part)];
-
-#if 0
-    dprintk(DEB_CRYPT, (KERN_DEBUG "cbc_dec: %08x %08x ",
-			*(__u32*)msg, *(__u32*)key));
-#endif
-    while (--i>0) {
-	ecb_dec(partinc(p), r, *key);
-	xorbuf(p, r);
-	p=partinc(p);
-    }
-#if 0
-    dprintk(DEB_CRYPT, ("%08x\n", *(__u32*)msg));
-#endif
-}
-
-#endif
-
-#ifndef VER_SHORT
-/* Fill a block of length blockSize with strong random numbers.
-   Used for generating IVs. */
-void cipe_cryptpad(unsigned char *buf)
-{
-    static int padcnt=MAXBLKS;
-    static Key padkey;
-
-    if (++padcnt>MAXBLKS) {
-	/* make a new random key */
-	UserKey k;
-	dprintk(DEB_CRYPT, (KERN_INFO "%s: re-keying cryptpad\n", DEVNAME));
-	cipe_prnpad((unsigned char*)k, sizeof(UserKey));
-	ExpandUserKey(k, padkey);
-	padcnt=0;
-    }
-    *(int *)(buf)=padcnt;
-    cipe_prnpad(buf+sizeof(int), blockSize-sizeof(int));
-    ecb_enc((part*)buf, (part*)buf, padkey);
-}
-
-void cipe_cryptpad_iv(unsigned char *buf)
+void cipe_cryptpad_iv(unsigned char *buf, int len)
 {
     int i=5;
     do {
-	cipe_cryptpad(buf);
+	cipe_cryptpad(buf, len);
 	if (*((__u32 *)buf) & htonl(0x7FFFFFFF))
 	    break;
     } while (i-->0);
     if (!i)
 	printk(KERN_CRIT "cipe_cryptpad_iv failed");
 }
-#endif
 
 
 void cipe_checkskey(struct cipe *c)
@@ -193,48 +64,139 @@ void cipe_nodynkey(struct cipe *c)
 	     c->dev->name));
 }
 
-#if ProtocolVersion >= 3
+/* CBC routines, assuming fixed block size of 8 bytes. */
 
-/* Encryption/decryption version 3 */
+typedef unsigned long part;
+#define blockSize 8
+#define partSize (blockSize/sizeof(part))
+#define partinc(p) ((p)+partSize)
 
+static inline void xorbuf(part *dst, const part *src1, const part *src2)
+{
+    int i;
+    for (i=0; i<partSize; ++i)
+	*dst++=*src1++^*src2++;
+}
+
+static void cbc_encrypt_atomic(struct crypto_tfm *tfm,
+                               u8 *out,
+                               const u8 *in,
+                               int size,
+                               const u8 *iv)
+{
+    register part *inp=(part *)in;
+    register part *outp=(part *)out;
+    part tmp[partSize];
+    int i=size/blockSize;
+
+    xorbuf(tmp, (part *)iv, inp);
+    crypto_cipher_encrypt_blk(tfm, (u8 *)outp, (u8 *)&tmp);
+    while (--i>0) {
+        inp=partinc(inp);
+        xorbuf(tmp, outp, inp);
+        outp=partinc(outp);
+        crypto_cipher_encrypt_blk(tfm, (u8 *)outp, (u8 *)&tmp);
+    }
+}
+
+/* NB. This does not work with in==out. It does however work with
+   in==out+blockSize */
+
+static void cbc_decrypt(struct crypto_tfm *tfm,
+                        u8 *out,
+                        const u8 *in,
+                        int size,
+                        const u8 *iv)
+{
+    register part *inp=(part *)in;
+    register part *outp=(part *)out;
+    part tmp[partSize];
+    int i=size/blockSize;
+
+    memcpy(tmp, iv, blockSize);
+    while (i-->0) {
+        crypto_cipher_decrypt_blk(tfm, (u8 *)outp, (u8 *)inp);
+        xorbuf(outp, outp, tmp);
+        memcpy(tmp, inp, blockSize);
+        inp=partinc(inp);
+        outp=partinc(outp);
+#ifdef LINUX_25
+        if (need_resched())
+            schedule();
+#else
+#ifdef LINUX_21
+        if (current->need_resched)
+            schedule();
+#else
+        if (need_resched)
+            schedule();
+#endif
+#endif
+    }
+}
+
+
+/* Calling convention:
+   Buffer includes prepended IV
+   Length includes prepended IV
+   Returned length includes IV and appended protocol stuff
+*/
 void cipe_encrypt(struct cipe *c, unsigned char *buf, int *len, int typ)
 {
+    struct crypto_tfm *key = c->flags&CIPF_HAVE_SKEY ? c->skey : c->key;
+    int ivs = crypto_tfm_alg_ivsize(key);
     unsigned char p=7-(((*len)+4)&7);
     /* merge key flag in IV */
-    *buf&=0x7F;
     if (c->flags&CIPF_HAVE_SKEY)
 	*buf|=0x80;
+    else
+        *buf&=0x7F;
     /* pad */
     cipe_prnpad(buf+(*len), p);
     (*len)+=p+5;
     /* set type and crc */
     *(buf+(*len)-5)=typ|(p<<4);
-    *((unsigned long *)(buf+(*len)-4))=
-	htonl(crc32(buf+blockSize, (*len)-blockSize-4));
-
+    *((__u32 *)(buf+(*len)-4))=htonl(crc32(0, buf+ivs, (*len)-ivs-4));
+    buf+=ivs;
     dprintk(DEB_CRYPT, (KERN_INFO "%s: encrypt typ %d pad %d len %d\n",
                         c->dev->name, typ, p, *len));
-    cbc_enc(buf, *len, c->flags&CIPF_HAVE_SKEY ? &c->skey_e : &c->key_e);
+    cbc_encrypt_atomic(key, buf, buf, (*len)-ivs, buf-ivs);
     cipe_checkskey(c);
 }
 
+/* Calling convention:
+   Buffer includes IV
+   Length includes IV and protocol stuff
+   Returned packet in buffer has IV overwritten
+   Returned length is pure packet
+*/
 unsigned short cipe_decrypt(struct cipe *c, unsigned char *buf, int *len)
 {
     unsigned char p;
+    struct crypto_tfm *key;
+    int ivs;
 
     if (((*buf)&0x80) && !(c->flags&CIPF_HAVE_RKEY)) {
 	cipe_nodynkey(c);
 	return TW_ERROR; /* can't decrypt - no valid key */
     }
-    cbc_dec(buf, *len, ((*buf)&0x80) ? &c->rkey_d : &c->key_d);
-    (*len)-=blockSize;
-    if (*((unsigned long *)(buf+(*len)-4)) != htonl(crc32(buf, (*len)-4))) {
+    key=(*buf)&0x80 ? c->rkey : c->key;
+    ivs = crypto_tfm_alg_ivsize(key);
+    (*len)-=ivs;
+    cbc_decrypt(key, buf, buf+ivs, *len, buf);
+    if (*((__u32 *)(buf+(*len)-4)) != htonl(crc32(0, buf, (*len)-4))) {
 	dprintk(DEB_CRYPT, (KERN_INFO "%s: decrypt CRC error\n",
 			    c->dev->name));
+        if (c->flags&CIPF_NOTIFY_DERR) {
+            c->flags&=~CIPF_NOTIFY_DERR;
+            printk(KERN_WARNING "%s: decrypt error, wrong cipher/key?\n",
+                   c->dev->name);
+        }
 	return TW_ERROR;
     }
+    /* c->flags|=CIPF_NOTIFY_DERR; */
     p=*(buf+(*len)-5);
-    (*len)-=(p>>4)&7;
+    (*len)-=((p>>4)&7)+5;
     cipe_checkrkey(c);
 #define CTLBITS 0x06
     dprintk(DEB_CRYPT, (KERN_INFO "%s: decrypt len=%d pad=%d typ=%02X\n",
@@ -242,72 +204,3 @@ unsigned short cipe_decrypt(struct cipe *c, unsigned char *buf, int *len)
     return (p&CTLBITS);
 }
 
-#else
-
-/* Encryption/decryption version 1 and 2 */
-
-void cipe_encrypt(struct cipe *c, unsigned char *buf, int *len, int typ)
-{
-    unsigned short x;
-    unsigned char p;
-
-    p=8-((*len)&7);
-    cipe_prnpad(buf+(*len), p);
-    (*len)+=p;
-
-#ifdef VER_SHORT
-    x=((block_crc(buf, *len)&0xFFFE)^((p&7)<<8)^typ)|(c->haveskey);
-#else
-    x=((block_crc(buf+blockSize, (*len)-blockSize)&0xFFFE)
-       ^((p&7)<<8)^typ)|(c->haveskey);
-#endif
-#ifdef VER_BACK
-    cbc_b(buf, *len, c->haveskey ? &c->skey_e : &c->key_e, 0);
-#else
-    cbc_enc(buf, *len, c->haveskey ? &c->skey_e : &c->key_e);
-#endif
-
-    dprintk(DEB_CRYPT, (KERN_INFO "%s: encrypt pad %d\n", c->dev->name, p));
-    buf[(*len)++]=x>>8;
-    buf[(*len)++]=x&255;
-    cipe_checkskey(c);
-}
-
-unsigned short cipe_decrypt(struct cipe *c, unsigned char *buf, int *len)
-{
-    unsigned short x=(buf[(*len)-1])+(buf[(*len)-2]<<8);
-    unsigned char p;
-
-    if ((x&1) && !(c->haverkey)) {
-	cipe_nodynkey(c);
-	return TW_ERROR; /* can't decrypt - no valid key */
-    }
-    (*len)-=2;
-    if (*len<9
-#ifndef VER_SHORT
-	+blockSize
-#endif
-	)
-	return TW_ERROR; /* short packet */
-
-#ifdef VER_BACK
-    cbc_b(buf, *len, (x&1) ? &c->rkey_d : &c->key_d, 1);
-#else
-    cbc_dec(buf, *len, (x&1) ? &c->rkey_d : &c->key_d);
-#endif
-#ifndef VER_SHORT
-    (*len)-=blockSize;
-#endif
-
-    x^=block_crc(buf, *len);
-    p=(x>>8)&7; if (!p) p=8;
-    (*len)-=p;
-    cipe_checkrkey(c);
-
-#define CTLBITS 0xF8FE
-    dprintk(DEB_CRYPT, (KERN_INFO "%s: decrypt pad %d typ %04X\n",
-			c->dev->name, (x>>8)&7, x&CTLBITS));
-    return (x&CTLBITS); /* delete the control bits */
-}
-
-#endif

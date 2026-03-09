@@ -5,12 +5,14 @@
 
    Copyright 2000 Olaf Titz <olaf@bigred.inka.de>
 
+   Modified by Lukasz Engel <Lukasz.Engel@softax.pl> (C) 2002
+
    This program is free software; you can redistribute it and/or
    modify it under the terms of the GNU General Public License
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: proto.c,v 1.10 2000/12/30 23:02:08 olaf Exp $ */
+/* $Id: proto.c,v 1.15 2003/05/10 20:07:44 olaf81825 Exp $ */
 
 #include <alloca.h>
 #include <fcntl.h>
@@ -22,6 +24,7 @@
 #include <sys/time.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <netdb.h>
 #include <openssl/bn.h>
 #include <openssl/dh.h>
 #include <openssl/pem.h>
@@ -40,7 +43,7 @@ static const unsigned char dh_gen_bin[] = DH_GEN_BIN;
 #define NONCESLEN 16
 static char nonces[NONCESLEN]={0};
 
-int protoVersion=PVERSION;
+int protoVersion=MAX_SUPPORTED_PROTOCOL;
 
 char *myIdentity=NULL;
 char *peerIdentity=NULL;
@@ -82,8 +85,7 @@ int initDH(void)
    address (in particular 127.0.0.1).
 */
 
-/* TODO: allow binding to specific port */
-static int getMySocket(struct sockaddr_in *sa)
+static int getMySocket(struct sockaddr_in *sa, const char* me)
 {
     int n;
     struct sockaddr_in sb;
@@ -95,16 +97,19 @@ static int getMySocket(struct sockaddr_in *sa)
     }
     memset(&sb, 0, sizeof(sb));
     sb.sin_family=AF_INET;
-    if (bind(f, &sb, sizeof(sb))<0) {
+    if (me) {
+        getaddr(me, &sb, "udp");
+    }
+    if (bind(f, (struct sockaddr*)&sb, sizeof(sb))<0) {
 	perror("getMySocket: bind");
     }
     sb.sin_port=htons(9);
     sb.sin_addr=connectAddr;
-    if (connect(f, &sb, sizeof(sb))<0) {
+    if (connect(f, (struct sockaddr*)&sb, sizeof(sb))<0) {
 	perror("getMySocket: connect");
     }
     n=sizeof(*sa);
-    if (getsockname(f, sa, &n)<0) {
+    if (getsockname(f, (struct sockaddr*)sa, &n)<0) {
 	perror("getMySocket: getsockname");
     }
     return f;
@@ -124,7 +129,8 @@ unsigned int BNfingerprint(const BIGNUM *a)
 	return 0;
     BN_bn2bin(a, b);
     while (l>=4) {
-	r^=ntohl(*p++);
+        r^=ntohl(*p);
+        ++p;
 	l-=4;
     }
     return r;
@@ -152,6 +158,7 @@ INLINE int getKeys(char *buf, int len, int disc)
         return 0;
 
     case 2:
+    case 3:
         /* Generate three blocks from the buffer using P_SHA1.
            The first block is the sending key for the bigger DH pubkey.
            The second block is the sending key for the smaller DH pubkey.
@@ -306,7 +313,7 @@ INLINE pState handlePacket(int fd, unsigned char *pkt, int len, pState state)
 	    SendErrorRet("handlePacket: peer is talking");
 	snprintf(buf, sizeof(buf), KEYDIR, peerIdentity);
 	debug((DEB_PROTO, "Using peer key %s", buf));
-	if (secchk(buf, 0077, 0022, 1)==0) {
+	if (secchk(buf, 0077, 0022, 0)==0) {
 	    FILE *f=fopen(buf, "r");
 	    if (f) {
 		unsigned int k,l=0;
@@ -327,10 +334,14 @@ INLINE pState handlePacket(int fd, unsigned char *pkt, int len, pState state)
 		}
 		fclose(f);
 	    } else {
-		/* Don't tell the peer (yet) that we don't know him */
-		debug((DEB_PROTO, "open failed"));
+                /* file has vanished just after secchk() - not good */
+                Log(LOG_ERR, "handlePacket: %s: %m", buf);
 	    }
-	}
+	} else {
+            /* Don't tell the peer (yet) that we don't know him */
+            Log(LOG_NOTICE, "handlePacket: %s: unknown identity",
+                buf);
+        }
 	/* Sign our sent stuff. */
 	buf[0]=PKT_SIGN;
 	i=EVP_PKEY_size(myKey);
@@ -351,7 +362,7 @@ INLINE pState handlePacket(int fd, unsigned char *pkt, int len, pState state)
 	    struct sockaddr_in sa;
 	    debug((DEB_PROTO, "Good signature"));
 	    /* Determine own UDP address, send this as first option. */
-	    if ((cipeSocket=getMySocket(&sa))<0)
+	    if ((cipeSocket=getMySocket(&sa,getOption("me", NULL)))<0)
 		SendErrorRet("Could not obtain UDP socket");
 	    i=snprintf(buf, sizeof(buf), "%cme=%s:%d", PKT_OPT_REQ,
                        inet_ntoa(sa.sin_addr), ntohs(sa.sin_port));
@@ -367,9 +378,11 @@ INLINE pState handlePacket(int fd, unsigned char *pkt, int len, pState state)
     case Sopt:
 	switch(pkttyp) {
 	case PKT_OPT_REQ:
+#if 0
 	case PKT_OPT_ACK:
 	case PKT_OPT_NAK:
 	case PKT_OPT_REJ:
+#endif
 	    return negotiate(fd, pkt, len);
 	case PKT_READY:
 	    return ready(fd);

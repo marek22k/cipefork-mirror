@@ -14,7 +14,8 @@ Most of the protocol runs encrypted. It is feasible to do this over an
 insecure link.
 
 The PKCIPE protocol carries a version number. This document describes
-version 2.
+version 2 and 3. Generally it is preferred to use the highest known
+protocol number.
 
 Two PKCIPE instances communicate over a TCP connection. The addresses
 used on the connection need not coincide with the addresses for which
@@ -33,13 +34,19 @@ Header
  2 byte length
 Data
  n byte data
- 1 byte check
+ c byte check
 
 The marker always has the value 0x2a.
 The length is sent in big-endian format, each byte is XORd with the
 value 0x50. The minimum length is 1 and the maximum is 32766.
-The length gives the length of the data field not counting the check field.
-The check is the sum of all bytes in the data field mod 256.
+The length gives the length of the data field not counting the check
+field (the number "n" above).
+
+For protocol 2, the check is the sum of all bytes in the data field
+mod 256 and c=1.
+
+For protocol 3, the check is the SHA-1 hash of all bytes in the data
+field and c=20.
 
 Encryption of packets uses the RC4 stream cipher with different keys
 in each direction. The encryption covers the data with check field,
@@ -88,6 +95,9 @@ the indicated protocol versions. If this results in a value
 unacceptable to one side (e.g. because it knows that version is
 deprecated) it may drop the connection and retry using a smaller
 value.
+
+For compatibility, the PKT_MAGIC packet is always sent in protocol 2
+mode. All following packets are sent in the selected protocol mode.
 
 PKT_NONCE type 0x91, data contains at least 8 random bytes:
 random value used to seed the key generator and to mutually verify the
@@ -178,7 +188,7 @@ sending). It generates no answer on its own.
 Footnotes:
 
 [1] The implementation sends packets with the length 0x1b, the first
-data bytes being "IPE/", and the last data byte 0x2a.
+data bytes being "CIPE/", and the last data byte 0x2a.
 Thus the first bytes actually sent over the wire look like this in ASCII:
 *PKCIPE/2 0.03 development   *
 
@@ -207,4 +217,4 @@ Bibliography:
 [TLS]   Dierks, T., and C. Allen: "The TLS Protocol, Version 1.0",
         RFC 2246, January 1999.
 
-$Id: PKCIPE-Protocol,v 1.2 2000/11/30 22:12:40 olaf Exp $
+$Id: PKCIPE-Protocol,v 1.3 2001/02/14 20:21:34 olaf Exp $

@@ -8,7 +8,7 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: config.h.in,v 1.12 2000/12/16 17:49:08 olaf Exp $ */
+/* $Id: config.h.in,v 1.19 2004/03/06 22:16:41 olaf81825 Exp $ */
 
 /* Config-dependent defines. Always include this first. */
 /* @api means the next line is used for determining the version magic */
@@ -21,18 +21,20 @@
 /* Encapsulation protocol version @api */
 #undef ProtocolVersion
 
-/* Cipher algorithm selection @api */
-#undef Crypto_IDEA
-/* Cipher algorithm selection @api */
+/* Cipher algorithm selection */
 #undef Crypto_Blowfish
 
 /* Assembler module selection */
-#undef ASM_Idea_Crypt
 #undef ASM_BF_Crypt
 
 /* Kernel config dependencies */
 #undef __SMP__
 #undef MODVERSIONS
+#undef HAVE_CRYPTO_H
+#undef HAVE_KERNEL_CRC
+
+/* Use crypto API */
+#undef USE_CRYPTOAPI
 
 /* Debug code in kernel */
 #undef DEBUG
@@ -43,11 +45,17 @@
 /* Dynamic device allocation @api */
 #undef NO_DYNDEV
 
+/* Location of config files */
+#undef CTLDIR
+
 /* Syslog facility */
 #undef LOGFAC
 
 /* Send configuration info on startup */
 #undef DONT_SEND_CONF
+
+/* Use register parameter passing (EXPERIMENTAL) */
+#undef USE_REGPARM
 
 /* Memory management functions (kernel version dependent?) */
 #undef HAVE_MLOCK
@@ -57,6 +65,9 @@
 
 /* This tells the Blowfish module to omit unneeded code */
 #define BF_DONTNEED_BE
+
+/* This tells the Blowfish module to insert reschedule code */
+#define BF_YIELD
 
 #ifndef KCC_BUILD
 /* Include the symbol versions if needed. This must be the first include */

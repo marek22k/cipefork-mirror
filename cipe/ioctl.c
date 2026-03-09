@@ -10,11 +10,12 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: ioctl.c,v 1.6 2000/12/15 17:55:00 olaf Exp $ */
+/* $Id: ioctl.c,v 1.7 2002/05/30 11:40:16 olaf Exp $ */
 
 #include "cipe.h"
 #include "ioctl.h"
 #include "version.h"
+#include <string.h>
 #include <sys/ioctl.h>
 
 #define IFRSETUP                                                        \

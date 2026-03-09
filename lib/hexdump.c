@@ -8,7 +8,7 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: hexdump.c,v 1.4.2.1 2001/02/11 21:42:41 olaf Exp $ */
+/* $Id: hexdump.c,v 1.5 2001/02/12 00:25:18 olaf Exp $ */
 
 #ifdef __KERNEL__
 

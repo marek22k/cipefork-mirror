@@ -1,13 +1,13 @@
 Begin4
 Title:		cipe
-Version:	1.5.4
-Entered-date:	2002-06-29
+Version:	1.6.0
+Entered-date:	2004-08-04
 Description:	A network device that does encrypted IP-in-UDP tunneling.
 		Useful for building virtual private networks, etc.
                 The package consists of a kernel module and driver program.
 Keywords:	encryption, routing, tunnel, VPN
 Author: 	olaf@bigred.inka.de (Olaf Titz)
 Primary-site:	sites.inka.de /W1011/sw
-                138k cipe-1.5.4.tar.gz
+                138k cipe-1.6.0.tar.gz
 Copying-policy:	GPL
 End

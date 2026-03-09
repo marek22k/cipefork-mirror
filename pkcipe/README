@@ -2,7 +2,7 @@
 
 Olaf Titz, November 2000
 
-This is pre-alpha stuff, much of it does not work as intended - basic
+This is alpha stuff, much of it does not work as intended - basic
 functionality only. More to come. Expect bugs and hopefully not too
 incompatible changes.
 
@@ -11,13 +11,8 @@ statically configuring secret keys. It also eases the use of CIPE with
 dynamic carrier addresses.
 
 Installation instructions:
-1. Make sure you have a recent ciped (need a 1.5 snapshot).
-2. Install pkcipe:
-   ./configure
-     (perhaps need to tell it the location of OpenSSL includes/libs)
-   make
-   make install
-     (this generates directories and sets permissions right, beware)
+1. Make sure you have the necessary prerequisites (i.e. OpenSSL).
+2. Install CIPE as usual.
 3. Look at the ip-up and ip-down samples in this package.
    Install the snippets in your global ip-up and ip-down.
    They manage the PID files and act on the ARG parameter, without this
@@ -93,12 +88,10 @@ and IP address for connecting to the peer. This is usually the peer IP
 address itself but when connecting through a tunnel or proxy, it may
 be necessary to explicitly tell pkcipe the real address.
 
-This needs the OpenSSL package (http://www.openssl.org), version 0.9.5
+This needs the OpenSSL package (http://www.openssl.org), version 0.9.6
 or later. The configure script tries to find the right path for
 includes and libraries.
 
-The version of ciped must support the -s argument, i.e. be a version
-released later than 2000-11-16 (when this was implemented).
 Do not use the --enable-bug-compatible configuration for CIPE.
 PCKIPE can not check this.
 
@@ -113,4 +106,4 @@ TO DO: clean up the code. Too many globals, no module separation, etc.
 
 TO DO: write better docs.
 
-$Id: README,v 1.5 2000/11/30 22:12:40 olaf Exp $
+$Id: README,v 1.6 2001/11/18 18:27:04 olaf Exp $

@@ -7,7 +7,7 @@
 #   as published by the Free Software Foundation; either version
 #   2 of the License, or (at your option) any later version.
 
-# $Id: Makefile-obj.in,v 1.14 2000/12/16 18:27:35 olaf Exp $
+# $Id: Makefile-obj.in,v 1.22 2004/01/18 14:57:51 olaf81825 Exp $
 
 BINDIR:=/usr/local/sbin
 MODDIR:=/lib/modules/@KVERS@/misc
@@ -24,63 +24,72 @@ UCFLAGS=   @UCFLAGS@
 UDEFS=	   @UDEFS@
 ULDFLAGS=  @ULDFLAGS@
 ULIBS=	   @ULIBS@
-KINC=	   @KINC@
+KSRC=      @KSRC@
+KOBJ=      @KOBJ@
 
+ALL=	   @ALL@
 CIPED=	   @CIPED@
 MODULE=	   @MODULE@
+IMODULE=   @IMODULE@
 ASMOBJS=   @ASMOBJS@
 CCOBJS=	   @CCOBJS@
-CRCOBJS=   @CRCOBJS@
-CRC32OBJS= @CRC32OBJS@
 
 src:=../cipe
 lib:=../lib
+obj:=$(shell pwd)
 
 .PHONY: all install clean dep depend dummy
 
-all::	$(MODULE) $(CIPED)
+all::	links $(src)/options.c $(ALL)
+
+links:
+	ln -sf $(src)/*.[chS] .
+	ln -sf crc32.c ucrc32.c
+
+all24:	$(MODULE) $(CIPED)
 
 install:: all
 	-mkdir -p $(MODDIR) $(BINDIR)
-	install -m 644 $(MODULE) $(MODDIR)
+	install -m 644 $(IMODULE) $(MODDIR)
 	install -m 755 $(CIPED) $(BINDIR)
 	-depmod -a
 
-KOBJS:=	module.o device.o sock.o output.o encaps.o $(CCOBJS)
+KOBJS:=	module.o device.o sock.o output.o encaps.o lebf.o $(CCOBJS)
 OBJS:=	ciped.o options.o ioctl.o
-SOBJS:=	crcgen.o $(CRC32OBJS)
+SOBJS:=	crcgen.o
+UCRCOBJS:=ucrc32.o
 
-$(MODULE): $(KOBJS) $(ASMOBJS) $(CRCOBJS)
-	ld $(KLDFLAGS) -o $@ $(KOBJS) $(ASMOBJS) $(CRCOBJS)
+$(MODULE): $(KOBJS) $(ASMOBJS)
+	ld $(KLDFLAGS) -o $@ $(KOBJS) $(ASMOBJS)
 
 ciped: $(CIPED)
 	: ciped is really $(CIPED)
 
-$(CIPED): $(OBJS) $(CRCOBJS) $(lib)/libcipe.a
-	$(CC) $(ULDFLAGS) -o $@ $(OBJS) $(CRCOBJS) $(ULIBS) -L$(lib) -lcipe
+$(CIPED): $(OBJS) $(UCRCOBJS) $(lib)/libcipe.a
+	$(CC) $(ULDFLAGS) -o $@ $(OBJS) $(UCRCOBJS) $(ULIBS) -L$(lib) -lcipe
 
-$(ASMOBJS): %.o: $(src)/%.S
-	$(KCC) -MD $(KDEFS) $(KCPPFLAGS) $(KCFLAGS) -o $@ -c $<
+$(ASMOBJS): %.o: %.S
+	$(KCC) -Wp,-MD,.$*.o.d $(KDEFS) $(KCPPFLAGS) $(KCFLAGS) -o $@ -c $<
 
-$(KOBJS): %.o: $(src)/%.c
-	$(KCC) -MD $(KDEFS) $(KCPPFLAGS) $(KCFLAGS) -o $@ -c $<
+$(KOBJS): %.o: %.c
+	$(KCC) -Wp,-MD,.$*.o.d $(KDEFS) $(KCPPFLAGS) $(KCFLAGS) -o $@ -c $<
 
-$(KOBJS:.o=.s): %.s: $(src)/%.c dummy
-	$(KCC) $(KDEFS) $(KCPPFLAGS) $(KCFLAGS) -fverbose-asm -o $@ -S $<
+$(KOBJS:.o=.s): %.s: %.c dummy
+	$(KCC) -$(KDEFS) $(KCPPFLAGS) $(KCFLAGS) -fverbose-asm -o $@ -S $<
 
-$(KOBJS:.o=.i): %.i: $(src)/%.c dummy
+$(KOBJS:.o=.i): %.i: %.c dummy
 	$(KCC) $(KDEFS) $(KCPPFLAGS) $(KCFLAGS) -E -dD $< >$@
 
-$(OBJS) $(CRCOBJS) $(SOBJS): %.o: $(src)/%.c
-	$(CC) -MD $(UDEFS) $(UCPPFLAGS) -I$(lib) $(UCFLAGS) -o $@ -c $<
+$(OBJS) $(SOBJS) $(UCRCOBJS): %.o: %.c
+	$(CC) -Wp,-MD,.$*.o.d $(UDEFS) $(UCPPFLAGS) -I$(lib) $(UCFLAGS) -o $@ -c $<
 
 $(KOBJS) $(OBJS): version.h
 
 version.h: config.h crcgen
 	sed -n '/@api/{n;s,[/*#],,g;s,^,   ,p;}' config.h | ./crcgen - >$@
 
-crcgen: crc32.o crcgen.o
-	$(CC) $(ULDFLAGS) -o crcgen crc32.o crcgen.o $(ULIBS)
+crcgen: crcgen.o $(UCRCOBJS)
+	$(CC) $(ULDFLAGS) -o crcgen crcgen.o $(UCRCOBJS) $(ULIBS)
 
 $(lib)/libcipe.a: $(lib)/*.[hc]
 	$(MAKE) -C $(lib) libcipe.a
@@ -94,13 +103,20 @@ $(src)/options.c $(src)/options.h:
 dep depend:
 	: nothing to do
 
-DEPS:=$(patsubst %.o,%.dd, $(KOBJS) $(CRCOBJS) $(ASMOBJS) $(OBJS) $(SOBJS))
+-include .*.o.d .*.o.cmd
 
-$(DEPS): %.dd: %.o
-	@sed 's#^\($*\)\.o\([ :]*\)#\1.o \1.d \1.s \1.i\2#' $*.d >$@
+# Compilation under Linux 2.5 using the kernel Makefile infrastructure.
 
-ifeq (,$(findstring n,$(MAKEFLAGS)))
-ifeq (,$(filter clean dep% %.i %.s,$(MAKECMDGOALS)))
--include $(DEPS)
+$(MODULE:.o=)-objs := $(KOBJS) $(ASMOBJS)
+obj-m += $(MODULE)
+CFLAGS_MODULE += -include $(obj)/config.h
+AFLAGS_MODULE += -include $(obj)/config.h
+
+ifeq ($(KOBJ),)
+all25: version.h $(CIPED)
+	$(MAKE) -C $(KSRC) SUBDIRS=$(obj) modules
+else
+all25: version.h $(CIPED)
+	$(MAKE) -C $(KSRC) O=$(KOBJ) SUBDIRS=$(obj) modules
 endif
-endif
+

@@ -32,12 +32,13 @@ ac_default_prefix=/usr/local
 ac_help="$ac_help
   --with-linux=DIR        Path to Linux source tree"
 ac_help="$ac_help
-  --with-linux-include=DIR
-                          Path to Linux include tree"
+  --with-obj=DIR          Path to Linux build tree"
+ac_help="$ac_help
+  --enable-cryptoapi      Enable use of crypto API"
 ac_help="$ac_help
   --enable-protocol=n     Use protocol n (default 3, or 4)"
 ac_help="$ac_help
-  --enable-idea           Use the IDEA cipher (default is Blowfish)"
+  --enable-ctldir=DIR     Directory for config files [/etc/cipe]"
 ac_help="$ac_help
   --disable-debug         Disable debugging code in kernel module"
 ac_help="$ac_help
@@ -49,13 +50,15 @@ ac_help="$ac_help
 ac_help="$ac_help
   --disable-send-config   Do not send configuration information"
 ac_help="$ac_help
+  --enable-regparm        Enable regparm optimization (EXPERIMENTAL)"
+ac_help="$ac_help
   --enable-keyfile=FILE   Location of default private key file"
 ac_help="$ac_help
   --enable-keydir=FILE    Location (format string) of public key files"
 ac_help="$ac_help
   --enable-optdir=FILE    Location (format string) of generated option files"
 ac_help="$ac_help
-  --with-ciped=FILE       Use specified ciped daemon for PKCIPE"
+  --enable-ciped=FILE     Use specified ciped daemon for PKCIPE"
 ac_help="$ac_help
   --disable-asm           Disable use of assembler code"
 ac_help="$ac_help
@@ -578,14 +581,14 @@ fi
 
 
 
-VERSION=1.5.4
 
-PVERSION=2 
-PVNOTE=0.1 
+VERSION=1.6.0
+
+PVNOTE=beta1 
 # Extract the first word of "gcc", so it can be a program name with args.
 set dummy gcc; ac_word=$2
 echo $ac_n "checking for $ac_word""... $ac_c" 1>&6
-echo "configure:589: checking for $ac_word" >&5
+echo "configure:592: checking for $ac_word" >&5
 if eval "test \"`echo '$''{'ac_cv_prog_CC'+set}'`\" = set"; then
   echo $ac_n "(cached) $ac_c" 1>&6
 else
@@ -615,7 +618,7 @@ if test -z "$CC"; then
   # Extract the first word of "cc", so it can be a program name with args.
 set dummy cc; ac_word=$2
 echo $ac_n "checking for $ac_word""... $ac_c" 1>&6
-echo "configure:619: checking for $ac_word" >&5
+echo "configure:622: checking for $ac_word" >&5
 if eval "test \"`echo '$''{'ac_cv_prog_CC'+set}'`\" = set"; then
   echo $ac_n "(cached) $ac_c" 1>&6
 else
@@ -666,7 +669,7 @@ fi
       # Extract the first word of "cl", so it can be a program name with args.
 set dummy cl; ac_word=$2
 echo $ac_n "checking for $ac_word""... $ac_c" 1>&6
-echo "configure:670: checking for $ac_word" >&5
+echo "configure:673: checking for $ac_word" >&5
 if eval "test \"`echo '$''{'ac_cv_prog_CC'+set}'`\" = set"; then
   echo $ac_n "(cached) $ac_c" 1>&6
 else
@@ -698,7 +701,7 @@ fi
 fi
 
 echo $ac_n "checking whether the C compiler ($CC $CFLAGS $LDFLAGS) works""... $ac_c" 1>&6
-echo "configure:702: checking whether the C compiler ($CC $CFLAGS $LDFLAGS) works" >&5
+echo "configure:705: checking whether the C compiler ($CC $CFLAGS $LDFLAGS) works" >&5
 
 ac_ext=c
 # CFLAGS is not in ac_cpp because -g, -O, etc. are not valid cpp options.
@@ -709,12 +712,12 @@ cross_compiling=$ac_cv_prog_cc_cross
 
 cat > conftest.$ac_ext << EOF
 
-#line 713 "configure"
+#line 716 "configure"
 #include "confdefs.h"
 
 main(){return(0);}
 EOF
-if { (eval echo configure:718: \"$ac_link\") 1>&5; (eval $ac_link) 2>&5; } && test -s conftest${ac_exeext}; then
+if { (eval echo configure:721: \"$ac_link\") 1>&5; (eval $ac_link) 2>&5; } && test -s conftest${ac_exeext}; then
   ac_cv_prog_cc_works=yes
   # If we can't run a trivial program, we are probably using a cross compiler.
   if (./conftest; exit) 2>/dev/null; then
@@ -740,12 +743,12 @@ if test $ac_cv_prog_cc_works = no; then
   { echo "configure: error: installation or configuration problem: C compiler cannot create executables." 1>&2; exit 1; }
 fi
 echo $ac_n "checking whether the C compiler ($CC $CFLAGS $LDFLAGS) is a cross-compiler""... $ac_c" 1>&6
-echo "configure:744: checking whether the C compiler ($CC $CFLAGS $LDFLAGS) is a cross-compiler" >&5
+echo "configure:747: checking whether the C compiler ($CC $CFLAGS $LDFLAGS) is a cross-compiler" >&5
 echo "$ac_t""$ac_cv_prog_cc_cross" 1>&6
 cross_compiling=$ac_cv_prog_cc_cross
 
 echo $ac_n "checking whether we are using GNU C""... $ac_c" 1>&6
-echo "configure:749: checking whether we are using GNU C" >&5
+echo "configure:752: checking whether we are using GNU C" >&5
 if eval "test \"`echo '$''{'ac_cv_prog_gcc'+set}'`\" = set"; then
   echo $ac_n "(cached) $ac_c" 1>&6
 else
@@ -754,7 +757,7 @@ else
   yes;
 #endif
 EOF
-if { ac_try='${CC-cc} -E conftest.c'; { (eval echo configure:758: \"$ac_try\") 1>&5; (eval $ac_try) 2>&5; }; } | egrep yes >/dev/null 2>&1; then
+if { ac_try='${CC-cc} -E conftest.c'; { (eval echo configure:761: \"$ac_try\") 1>&5; (eval $ac_try) 2>&5; }; } | egrep yes >/dev/null 2>&1; then
   ac_cv_prog_gcc=yes
 else
   ac_cv_prog_gcc=no
@@ -773,7 +776,7 @@ ac_test_CFLAGS="${CFLAGS+set}"
 ac_save_CFLAGS="$CFLAGS"
 CFLAGS=
 echo $ac_n "checking whether ${CC-cc} accepts -g""... $ac_c" 1>&6
-echo "configure:777: checking whether ${CC-cc} accepts -g" >&5
+echo "configure:780: checking whether ${CC-cc} accepts -g" >&5
 if eval "test \"`echo '$''{'ac_cv_prog_cc_g'+set}'`\" = set"; then
   echo $ac_n "(cached) $ac_c" 1>&6
 else
@@ -805,9 +808,8 @@ else
 fi
 
 test "$GCC" || { echo "configure: error: You would not have much luck compiling kernel code with non-gcc..." 1>&2; exit 1; }
-
 echo $ac_n "checking how to run the C preprocessor""... $ac_c" 1>&6
-echo "configure:811: checking how to run the C preprocessor" >&5
+echo "configure:813: checking how to run the C preprocessor" >&5
 # On Suns, sometimes $CPP names a directory.
 if test -n "$CPP" && test -d "$CPP"; then
   CPP=
@@ -822,13 +824,13 @@ else
   # On the NeXT, cc -E runs the code through the compiler's parser,
   # not just through cpp.
   cat > conftest.$ac_ext <<EOF
-#line 826 "configure"
+#line 828 "configure"
 #include "confdefs.h"
 #include <assert.h>
 Syntax Error
 EOF
 ac_try="$ac_cpp conftest.$ac_ext >/dev/null 2>conftest.out"
-{ (eval echo configure:832: \"$ac_try\") 1>&5; (eval $ac_try) 2>&5; }
+{ (eval echo configure:834: \"$ac_try\") 1>&5; (eval $ac_try) 2>&5; }
 ac_err=`grep -v '^ *+' conftest.out | grep -v "^conftest.${ac_ext}\$"`
 if test -z "$ac_err"; then
   :
@@ -839,13 +841,13 @@ else
   rm -rf conftest*
   CPP="${CC-cc} -E -traditional-cpp"
   cat > conftest.$ac_ext <<EOF
-#line 843 "configure"
+#line 845 "configure"
 #include "confdefs.h"
 #include <assert.h>
 Syntax Error
 EOF
 ac_try="$ac_cpp conftest.$ac_ext >/dev/null 2>conftest.out"
-{ (eval echo configure:849: \"$ac_try\") 1>&5; (eval $ac_try) 2>&5; }
+{ (eval echo configure:851: \"$ac_try\") 1>&5; (eval $ac_try) 2>&5; }
 ac_err=`grep -v '^ *+' conftest.out | grep -v "^conftest.${ac_ext}\$"`
 if test -z "$ac_err"; then
   :
@@ -856,13 +858,13 @@ else
   rm -rf conftest*
   CPP="${CC-cc} -nologo -E"
   cat > conftest.$ac_ext <<EOF
-#line 860 "configure"
+#line 862 "configure"
 #include "confdefs.h"
 #include <assert.h>
 Syntax Error
 EOF
 ac_try="$ac_cpp conftest.$ac_ext >/dev/null 2>conftest.out"
-{ (eval echo configure:866: \"$ac_try\") 1>&5; (eval $ac_try) 2>&5; }
+{ (eval echo configure:868: \"$ac_try\") 1>&5; (eval $ac_try) 2>&5; }
 ac_err=`grep -v '^ *+' conftest.out | grep -v "^conftest.${ac_ext}\$"`
 if test -z "$ac_err"; then
   :
@@ -891,7 +893,7 @@ do
 # Extract the first word of "$ac_prog", so it can be a program name with args.
 set dummy $ac_prog; ac_word=$2
 echo $ac_n "checking for $ac_word""... $ac_c" 1>&6
-echo "configure:895: checking for $ac_word" >&5
+echo "configure:897: checking for $ac_word" >&5
 if eval "test \"`echo '$''{'ac_cv_prog_TEXINFO'+set}'`\" = set"; then
   echo $ac_n "(cached) $ac_c" 1>&6
 else
@@ -926,7 +928,7 @@ do
 # Extract the first word of "$ac_prog", so it can be a program name with args.
 set dummy $ac_prog; ac_word=$2
 echo $ac_n "checking for $ac_word""... $ac_c" 1>&6
-echo "configure:930: checking for $ac_word" >&5
+echo "configure:932: checking for $ac_word" >&5
 if eval "test \"`echo '$''{'ac_cv_prog_MAKEINFO'+set}'`\" = set"; then
   echo $ac_n "(cached) $ac_c" 1>&6
 else
@@ -961,7 +963,7 @@ do
 # Extract the first word of "$ac_prog", so it can be a program name with args.
 set dummy $ac_prog; ac_word=$2
 echo $ac_n "checking for $ac_word""... $ac_c" 1>&6
-echo "configure:965: checking for $ac_word" >&5
+echo "configure:967: checking for $ac_word" >&5
 if eval "test \"`echo '$''{'ac_cv_prog_MAKE'+set}'`\" = set"; then
   echo $ac_n "(cached) $ac_c" 1>&6
 else
@@ -994,8 +996,8 @@ test -n "$MAKE" || MAKE=":"
 $MAKE -v 2>&1 | grep -iqs 'GNU Make' || { echo "configure: error: This compilation needs GNU make" 1>&2; exit 1; }
 
 
-echo $ac_n "checking for kernel include tree""... $ac_c" 1>&6
-echo "configure:999: checking for kernel include tree" >&5
+echo $ac_n "checking for kernel source tree""... $ac_c" 1>&6
+echo "configure:1001: checking for kernel source tree" >&5
 
 # Check whether --with-linux or --without-linux was given.
 if test "${with_linux+set}" = set; then
@@ -1003,86 +1005,50 @@ if test "${with_linux+set}" = set; then
   KSRC=$withval
 fi
 
-
-# Check whether --with-linux-include or --without-linux-include was given.
-if test "${with_linux_include+set}" = set; then
-  withval="$with_linux_include"
-  KINC=$withval
-fi
-
-if ! test "$KSRC$KINC" ; then
+if ! test "$KSRC" ; then
   KSRC=/usr/src/linux
 fi
-if test -z "$KINC" -o ! -d "$KINC" ; then
-  if test -d "$KSRC" -a -f $KSRC/include/linux/autoconf.h ; then
-    KINC=$KSRC/include
-  fi
+
+# Check whether --with-obj or --without-obj was given.
+if test "${with_obj+set}" = set; then
+  withval="$with_obj"
+  KOBJ=$withval
 fi
-if test -z "$KSRC" -o ! -d "$KSRC" ; then
-  if test -f $KINC/include/linux/autoconf.h; then
-    KINC=$KINC/include;   elif test -f $KINC/linux/autoconf.h; then
-    KSRC=;
-  fi
-fi
-if ! test -f $KINC/linux/version.h ; then
-  { echo "configure: error: no suitable configured kernel include tree found" 1>&2; exit 1; }
+
+
+
+if test "$KOBJ" ; then
+  KINC=$KOBJ/include
+  KSINC=$KSRC/include
+else
+  KINC=$KSRC/include
 fi
 if test -x /bin/pwd ; then
   test "$KSRC" && KSRC=`cd $KSRC; /bin/pwd`
-  KINC=`cd $KINC; /bin/pwd`
+  test "$KOBJ" && KOBJ=`cd $KOBJ; /bin/pwd`
+  test "$KINC" && KINC=`cd $KINC; /bin/pwd`
+  test "$KSINC" && KSINC=`cd $KSINC; /bin/pwd`
 fi
-echo "$ac_t""$KINC" 1>&6
-
-echo $ac_n "checking for kernel compile parameters""... $ac_c" 1>&6
-echo "configure:1038: checking for kernel compile parameters" >&5
-if test -z "$KSRC" -o ! -f "$KSRC/Makefile" ; then
-  echo "configure: warning: no Makefile - using default flags" 1>&2
-else
-  cp $KSRC/Makefile conftest.make
-  echo -e "conftest.CC:" >>conftest.make
-  echo -e "\t@echo \$(CC)" >>conftest.make
-  echo -e "conftest.CFLAGS:" >>conftest.make
-  echo -e "\t@echo \$(CFLAGS) \$(MODFLAGS)" >>conftest.make
-  here=`pwd`
-  NKCC=`cd $KSRC; make -f $here/conftest.make conftest.CC`
-  NKCFLAGS=`cd $KSRC; make -f $here/conftest.make conftest.CFLAGS`
-    echo "$NKCC $NKCFLAGS" | grep -qse '-I[^ ]*/include' || NKCC=""
-  if test -z "$NKCC" ; then
-    echo "configure: warning: not found - using default flags" 1>&2
-  else
-    echo "$ac_t""$NKCC $NKCFLAGS" 1>&6
-  fi
-  rm -f conftest.make
+if ! test -f $KINC/linux/version.h ; then
+  { echo "configure: error: no suitable configured kernel source tree found" 1>&2; exit 1; }
 fi
+echo "$ac_t""$KSRC" 1>&6
 
-if ! test "$ac_test_CFLAGS" = set; then
-  CFLAGS=`echo $CFLAGS | sed 's,-O[0-9]*,,g'`
-fi
-CFLAGS="-Wall -Wstrict-prototypes -fomit-frame-pointer -fno-strength-reduce $CFLAGS"
-     KCPPFLAGS="$CPPFLAGS"
-       KCFLAGS="-pipe -O3 -funroll-loops $CFLAGS"
-         KDEFS="-D__KERNEL__ -DMODULE $DEFS"
-      KLDFLAGS="-r -S"
-     UCPPFLAGS="$CPPFLAGS"
-       UCFLAGS="-pipe -O3 -fno-inline-functions $CFLAGS"
-         UDEFS="$DEFS"
-      ULDFLAGS="$LDFLAGS"
-         ULIBS="$LIBS"
 
-echo $ac_n "checking for architecture""... $ac_c" 1>&6
-echo "configure:1074: checking for architecture" >&5
-ARCH=`uname -m | sed -e 's/i.86/i386/;s/sun4u/sparc64/;s/arm.*/arm/;s/sa110/arm/'`
-echo "$ac_t""$ARCH" 1>&6
 
+
+ASMOBJS=
+CCOBJS=
 
 oldcppflags="$CPPFLAGS"
 CPPFLAGS="-I$KINC $CPPFLAGS"
+test "$KSINC" && CPPFLAGS="-I$KSINC $CPPFLAGS"
 
 
 echo $ac_n "checking for kernel version""... $ac_c" 1>&6
-echo "configure:1084: checking for kernel version" >&5
+echo "configure:1050: checking for kernel version" >&5
 cat > conftest.$ac_ext <<EOF
-#line 1086 "configure"
+#line 1052 "configure"
 #include "confdefs.h"
 #include <linux/version.h>
 UTS_RELEASE
@@ -1095,14 +1061,18 @@ rm -f conftest*
 
 KVERS=$ax_result
 echo "$ac_t""$KVERS" 1>&6
+
 case "$KVERS" in
-2.[01234].*) ;;
+2.[01234].*) 	ALL=all24 ;;
+2.[56].*) 	ALL=all25 ;;
 *) { echo "configure: error: Unsupported kernel version" 1>&2; exit 1; }
 esac
-kcomp=
-if test -f $KINC/linux/compile.h; then
-  cat > conftest.$ac_ext <<EOF
-#line 1106 "configure"
+
+if test "$ALL" = "all24" ; then
+  kcomp=
+  if test -f $KINC/linux/compile.h; then
+    cat > conftest.$ac_ext <<EOF
+#line 1076 "configure"
 #include "confdefs.h"
 #include <linux/compile.h>
 LINUX_COMPILER
@@ -1113,19 +1083,61 @@ set "X" "`cat conftest`"
 ax_result=$2
 rm -f conftest*
 
-  kcomp=$ax_result
-fi
-if test -z "$kcomp" ; then
-  echo "configure: warning: could not find kernel compiler version" 1>&2
-else
-  tcomp=`${NKCC:-$CC} -v 2>&1 | tail -1`
-  if ! test "$kcomp" = "$tcomp" ; then
-    echo "configure: warning: Compiler version mismatch - try using $kcomp" 1>&2
+    kcomp=$ax_result
+  fi
+  if test -z "$kcomp" ; then
+    echo "configure: warning: could not find kernel compiler version" 1>&2
+  else
+    tcomp=`$CC -v 2>&1 | tail -1`
+    if ! test "$kcomp" = "$tcomp" ; then
+      echo "configure: warning: Compiler version mismatch - try using $kcomp" 1>&2
+    fi
   fi
 fi
 
+if test "$ALL" = "all24" ; then
+  echo $ac_n "checking for kernel compile parameters""... $ac_c" 1>&6
+echo "configure:1101: checking for kernel compile parameters" >&5
+  cp $KSRC/Makefile conftest.make
+  echo -e "conftest.CC:" >>conftest.make
+  echo -e "\t@echo \$(CC)" >>conftest.make
+  echo -e "conftest.CFLAGS:" >>conftest.make
+  echo -e "\t@echo \$(CFLAGS) \$(MODFLAGS)" >>conftest.make
+  here=`pwd`
+  NKCC=`cd $KSRC; $MAKE -s -f $here/conftest.make conftest.CC`
+  NKCFLAGS=`cd $KSRC; $MAKE -s -f $here/conftest.make conftest.CFLAGS`
+    echo "$NKCC $NKCFLAGS" | grep -qse '-I[^ ]*/include' || NKCC=""
+  if test -z "$NKCC" ; then
+    { echo "configure: error: could not find kernel compile parameters" 1>&2; exit 1; }
+  else
+    echo "$ac_t""$NKCC $NKCFLAGS" 1>&6
+  fi
+  rm -f conftest.make
+else
+  NKCC="$CC"
+fi
+
+if ! test "$ac_test_CFLAGS" = set; then
+  CFLAGS=`echo $CFLAGS | sed 's,-O[0-9]*,,g'`
+fi
+CFLAGS="-Wall -Wstrict-prototypes -fomit-frame-pointer -fno-strength-reduce $CFLAGS"
+     KCPPFLAGS="$CPPFLAGS"
+       KCFLAGS="-pipe -O3 -fomit-frame-pointer -funroll-loops $CFLAGS"
+         KDEFS="-D__KERNEL__ -DMODULE $DEFS"
+      KLDFLAGS="-r -S"
+     UCPPFLAGS="$CPPFLAGS"
+       UCFLAGS="-pipe -O3 $CFLAGS"
+         UDEFS="$DEFS"
+      ULDFLAGS="$LDFLAGS"
+         ULIBS="$LIBS"
+
+echo $ac_n "checking for architecture""... $ac_c" 1>&6
+echo "configure:1136: checking for architecture" >&5
+ARCH=`uname -m | sed -e 's/i.86/i386/;s/sun4u/sparc64/;s/arm.*/arm/;s/sa110/arm/'`
+echo "$ac_t""$ARCH" 1>&6
+
 echo $ac_n "checking for SMP""... $ac_c" 1>&6
-echo "configure:1129: checking for SMP" >&5
+echo "configure:1141: checking for SMP" >&5
 smp=0
 case "$KVERS" in
 2.[01].*)
@@ -1135,8 +1147,16 @@ fi
 
   ;;
 *)
+  ax_stack=`expr 0$ax_stack + 1`
+eval CC_AX_$ax_stack=\"$CC\"
+eval CFLAGS_AX_$ax_stack=\"$CFLAGS\"
+eval CPPFLAGS_AX_$ax_stack=\"$CPPFLAGS\"
+eval LDFLAGS_AX_$ax_stack=\"$LDFLAGS\"
+eval LIBS_AX_$ax_stack=\"$LIBS\"
+
+  CPPFLAGS="$KCPPFLAGS"
   cat > conftest.$ac_ext <<EOF
-#line 1140 "configure"
+#line 1160 "configure"
 #include "confdefs.h"
 
 	#include <linux/autoconf.h>
@@ -1152,6 +1172,13 @@ if (eval "$ac_cpp conftest.$ac_ext") 2>&5 |
 fi
 rm -f conftest*
 
+  eval CC=\"\${CC_AX_$ax_stack}\"
+eval CFLAGS=\"\${CFLAGS_AX_$ax_stack}\"
+eval CPPFLAGS=\"\${CPPFLAGS_AX_$ax_stack}\"
+eval LDFLAGS=\"\${LDFLAGS_AX_$ax_stack}\"
+eval LIBS=\"\${LIBS_AX_$ax_stack}\"
+ax_stack=`expr 0$ax_stack - 1`
+
   ;;
 esac
 test "$smp" = 1 && cat >> confdefs.h <<\EOF
@@ -1166,76 +1193,33 @@ echo "$ac_t""$x" 1>&6
 CPPFLAGS="$oldcppflags"
 UCPPFLAGS="-I$KINC -I. -include ./config.h $UCPPFLAGS"
 
-if test "$NKCC" ; then
-
 KCC="$NKCC"
+XKCC="$NKCC $NKCFLAGS $KCPPFLAGS"
 KCFLAGS="$NKCFLAGS"
 KDEFS="-DKCC_BUILD"
 KCPPFLAGS="-I. -include ./config.h $KCPPFLAGS"
 
-else 
-KCC="$CC"
-KCPPFLAGS="-I$KINC -I. -include ./config.h $KCPPFLAGS"
-
-
-echo $ac_n "checking whether $CC needs -fno-strict-aliasing""... $ac_c" 1>&6
-echo "configure:1183: checking whether $CC needs -fno-strict-aliasing" >&5
-if eval "test \"`echo '$''{'ax_cv_prog_gcc_noalias'+set}'`\" = set"; then
-  echo $ac_n "(cached) $ac_c" 1>&6
-else
-  
-  ax_cv_prog_gcc_noalias=no
-  if test "$GCC" ; then
-    ax_stack=`expr 0$ax_stack + 1`
+if test "$ALL" = "all24" ; then
+  echo $ac_n "checking for versioned symbols""... $ac_c" 1>&6
+echo "configure:1205: checking for versioned symbols" >&5
+  mv=0
+  ax_stack=`expr 0$ax_stack + 1`
+eval CC_AX_$ax_stack=\"$CC\"
 eval CFLAGS_AX_$ax_stack=\"$CFLAGS\"
 eval CPPFLAGS_AX_$ax_stack=\"$CPPFLAGS\"
 eval LDFLAGS_AX_$ax_stack=\"$LDFLAGS\"
 eval LIBS_AX_$ax_stack=\"$LIBS\"
 
-    CFLAGS="-fno-strict-aliasing $CFLAGS"
-    cat > conftest.$ac_ext <<EOF
-#line 1198 "configure"
-#include "confdefs.h"
-
-int main() {
-return;
-; return 0; }
-EOF
-if { (eval echo configure:1205: \"$ac_compile\") 1>&5; (eval $ac_compile) 2>&5; }; then
-  rm -rf conftest*
-  ax_cv_prog_gcc_noalias=yes
-else
-  echo "configure: failed program was:" >&5
-  cat conftest.$ac_ext >&5
-fi
-rm -f conftest*
-    eval CFLAGS=\"\${CFLAGS_AX_$ax_stack}\"
-eval CPPFLAGS=\"\${CPPFLAGS_AX_$ax_stack}\"
-eval LDFLAGS=\"\${LDFLAGS_AX_$ax_stack}\"
-eval LIBS=\"\${LIBS_AX_$ax_stack}\"
-ax_stack=`expr 0$ax_stack - 1`
-
-  fi
-
-fi
-
-echo "$ac_t""$ax_cv_prog_gcc_noalias" 1>&6
-test "$ax_cv_prog_gcc_noalias" = "yes" && CFLAGS="-fno-strict-aliasing $CFLAGS"
-
-test "$ax_cv_prog_gcc_noalias" = "yes" && KCFLAGS="$KCFLAGS -fno-strict-aliasing"
-
-echo $ac_n "checking for versioned symbols""... $ac_c" 1>&6
-echo "configure:1229: checking for versioned symbols" >&5
-mv=0
-cat > conftest.$ac_ext <<EOF
-#line 1232 "configure"
+  CPPFLAGS="$KCPPFLAGS"
+  cat > conftest.$ac_ext <<EOF
+#line 1216 "configure"
 #include "confdefs.h"
 
 	#include <linux/autoconf.h>
 	#ifdef CONFIG_MODVERSIONS
 	 yes
 	#endif
-
+  
 EOF
 if (eval "$ac_cpp conftest.$ac_ext") 2>&5 |
   egrep "yes" >/dev/null 2>&1; then
@@ -1244,14 +1228,178 @@ if (eval "$ac_cpp conftest.$ac_ext") 2>&5 |
 fi
 rm -f conftest*
 
-x=no
+  eval CC=\"\${CC_AX_$ax_stack}\"
+eval CFLAGS=\"\${CFLAGS_AX_$ax_stack}\"
+eval CPPFLAGS=\"\${CPPFLAGS_AX_$ax_stack}\"
+eval LDFLAGS=\"\${LDFLAGS_AX_$ax_stack}\"
+eval LIBS=\"\${LIBS_AX_$ax_stack}\"
+ax_stack=`expr 0$ax_stack - 1`
+
+  x=no
 test "x$mv" = "x1" && x=yes
 echo "$ac_t""$x" 1>&6
-test "$mv" = 1 && cat >> confdefs.h <<\EOF
+  test "$mv" = 1 && cat >> confdefs.h <<\EOF
 #define MODVERSIONS 1
 EOF
 
+fi
 
+
+echo $ac_n "checking for crypto API headers""... $ac_c" 1>&6
+echo "configure:1250: checking for crypto API headers" >&5
+ax_stack=`expr 0$ax_stack + 1`
+eval CC_AX_$ax_stack=\"$CC\"
+eval CFLAGS_AX_$ax_stack=\"$CFLAGS\"
+eval CPPFLAGS_AX_$ax_stack=\"$CPPFLAGS\"
+eval LDFLAGS_AX_$ax_stack=\"$LDFLAGS\"
+eval LIBS_AX_$ax_stack=\"$LIBS\"
+
+CPPFLAGS="$KCPPFLAGS"
+cat > conftest.$ac_ext <<EOF
+#line 1260 "configure"
+#include "confdefs.h"
+
+	#include <linux/crypto.h>
+	#ifdef CRYPTO_ALG_TYPE_CIPHER
+	 yes
+	#endif
+
+EOF
+if (eval "$ac_cpp conftest.$ac_ext") 2>&5 |
+  egrep "yes" >/dev/null 2>&1; then
+  rm -rf conftest*
+  capi=1
+else
+  rm -rf conftest*
+  capi=0
+fi
+rm -f conftest*
+
+eval CC=\"\${CC_AX_$ax_stack}\"
+eval CFLAGS=\"\${CFLAGS_AX_$ax_stack}\"
+eval CPPFLAGS=\"\${CPPFLAGS_AX_$ax_stack}\"
+eval LDFLAGS=\"\${LDFLAGS_AX_$ax_stack}\"
+eval LIBS=\"\${LIBS_AX_$ax_stack}\"
+ax_stack=`expr 0$ax_stack - 1`
+
+x=no
+test "x$capi" = "x1" && x=yes
+echo "$ac_t""$x" 1>&6
+if test "$capi" = 1 ; then
+  cat >> confdefs.h <<\EOF
+#define HAVE_CRYPTO_H 1
+EOF
+
+fi
+
+# Check whether --enable-cryptoapi or --disable-cryptoapi was given.
+if test "${enable_cryptoapi+set}" = set; then
+  enableval="$enable_cryptoapi"
+  test "$enableval" = "no" || usecapi=1
+fi
+
+  if test "$capi$usecapi" = 11 ; then
+    echo $ac_n "checking if crypto API is configured in""... $ac_c" 1>&6
+echo "configure:1304: checking if crypto API is configured in" >&5
+    ax_stack=`expr 0$ax_stack + 1`
+eval CC_AX_$ax_stack=\"$CC\"
+eval CFLAGS_AX_$ax_stack=\"$CFLAGS\"
+eval CPPFLAGS_AX_$ax_stack=\"$CPPFLAGS\"
+eval LDFLAGS_AX_$ax_stack=\"$LDFLAGS\"
+eval LIBS_AX_$ax_stack=\"$LIBS\"
+
+    CPPFLAGS="$KCPPFLAGS"
+    cat > conftest.$ac_ext <<EOF
+#line 1314 "configure"
+#include "confdefs.h"
+
+	#include <linux/autoconf.h>
+	#ifdef CONFIG_CRYPTO
+	 yes
+	#endif
+    
+EOF
+if (eval "$ac_cpp conftest.$ac_ext") 2>&5 |
+  egrep "yes" >/dev/null 2>&1; then
+  rm -rf conftest*
+  capi=1
+else
+  rm -rf conftest*
+  capi=0
+fi
+rm -f conftest*
+
+    eval CC=\"\${CC_AX_$ax_stack}\"
+eval CFLAGS=\"\${CFLAGS_AX_$ax_stack}\"
+eval CPPFLAGS=\"\${CPPFLAGS_AX_$ax_stack}\"
+eval LDFLAGS=\"\${LDFLAGS_AX_$ax_stack}\"
+eval LIBS=\"\${LIBS_AX_$ax_stack}\"
+ax_stack=`expr 0$ax_stack - 1`
+
+    x=no
+test "x$capi" = "x1" && x=yes
+echo "$ac_t""$x" 1>&6
+  fi
+if test "$capi$usecapi" = 11 ; then
+  cat >> confdefs.h <<\EOF
+#define USE_CRYPTOAPI 1
+EOF
+
+  crypt=
+  else
+  cat >> confdefs.h <<\EOF
+#define Crypto_Blowfish 1
+EOF
+   crypt=b
+fi
+
+echo $ac_n "checking for kernel CRC function""... $ac_c" 1>&6
+echo "configure:1358: checking for kernel CRC function" >&5
+ax_stack=`expr 0$ax_stack + 1`
+eval CC_AX_$ax_stack=\"$CC\"
+eval CFLAGS_AX_$ax_stack=\"$CFLAGS\"
+eval CPPFLAGS_AX_$ax_stack=\"$CPPFLAGS\"
+eval LDFLAGS_AX_$ax_stack=\"$LDFLAGS\"
+eval LIBS_AX_$ax_stack=\"$LIBS\"
+
+CPPFLAGS="$KCPPFLAGS"
+cat > conftest.$ac_ext <<EOF
+#line 1368 "configure"
+#include "confdefs.h"
+
+	#include <linux/autoconf.h>
+	#if defined(CONFIG_CRC32) || defined(CONFIG_CRC32_MODULE)
+	 yes
+	#endif
+
+EOF
+if (eval "$ac_cpp conftest.$ac_ext") 2>&5 |
+  egrep "yes" >/dev/null 2>&1; then
+  rm -rf conftest*
+  kcrc=1
+else
+  rm -rf conftest*
+  kcrc=0
+fi
+rm -f conftest*
+
+eval CC=\"\${CC_AX_$ax_stack}\"
+eval CFLAGS=\"\${CFLAGS_AX_$ax_stack}\"
+eval CPPFLAGS=\"\${CPPFLAGS_AX_$ax_stack}\"
+eval LDFLAGS=\"\${LDFLAGS_AX_$ax_stack}\"
+eval LIBS=\"\${LIBS_AX_$ax_stack}\"
+ax_stack=`expr 0$ax_stack - 1`
+
+x=no
+test "x$kcrc" = "x1" && x=yes
+echo "$ac_t""$x" 1>&6
+if test "$kcrc" = 1 ; then
+  cat >> confdefs.h <<\EOF
+#define HAVE_KERNEL_CRC 1
+EOF
+
+else
+  CCOBJS="$CCOBJS crc32.o"
 fi
 
 
@@ -1264,21 +1412,29 @@ else
   VERS=3
 fi
 
-test "$VERS" -lt 3 && echo "configure: warning: Protocols less than 3 are deprecated" 1>&2
+test "$VERS" -lt 3 && { echo "configure: error: Protocols less than 3 are deprecated" 1>&2; exit 1; }
 verl=`expr substr abcdef $VERS 1`
 
-# Check whether --enable-idea or --disable-idea was given.
-if test "${enable_idea+set}" = set; then
-  enableval="$enable_idea"
-  CRYPTO=IDEA;crypt=i
-else
-  CRYPTO=Blowfish;crypt=b
+CRYPTO=Blowfish 
+
+MODULE=cip$verl$crypt.o
+case "$KVERS" in
+2.[56].*) 	IMODULE=cip$verl$crypt.ko ;;
+*) 		IMODULE=$MODULE ;;
+esac
+
+CIPED=ciped-$verl$crypt
+
+# Check whether --enable-ctldir or --disable-ctldir was given.
+if test "${enable_ctldir+set}" = set; then
+  enableval="$enable_ctldir"
+  cat >> confdefs.h <<EOF
+#define CTLDIR "$enableval"
+EOF
+
 fi
 
 
-MODULE=cip$verl$crypt.o
-
-CIPED=ciped-$verl$crypt
 # Check whether --enable-debug or --disable-debug was given.
 if test "${enable_debug+set}" = set; then
   enableval="$enable_debug"
@@ -1349,6 +1505,15 @@ test "$e" = "0" && cat >> confdefs.h <<\EOF
 #define DONT_SEND_CONF 1
 EOF
 
+# Check whether --enable-regparm or --disable-regparm was given.
+if test "${enable_regparm+set}" = set; then
+  enableval="$enable_regparm"
+  test "$enableval" = "no" || cat >> confdefs.h <<\EOF
+#define USE_REGPARM 1
+EOF
+
+fi
+
 
 # Check whether --enable-keyfile or --disable-keyfile was given.
 if test "${enable_keyfile+set}" = set; then
@@ -1398,21 +1563,17 @@ fi
 fi
 
 
-# Check whether --with-ciped or --without-ciped was given.
-if test "${with_ciped+set}" = set; then
-  withval="$with_ciped"
+# Check whether --enable-ciped or --disable-ciped was given.
+if test "${enable_ciped+set}" = set; then
+  enableval="$enable_ciped"
   cat >> confdefs.h <<EOF
-#define CIPED "$withval"
+#define CIPED "$enableval"
 EOF
 
 fi
 
 
 
-
-
-ASMOBJS=
-CCOBJS=
 # Check whether --enable-asm or --disable-asm was given.
 if test "${enable_asm+set}" = set; then
   enableval="$enable_asm"
@@ -1422,12 +1583,7 @@ else
 fi
 
 echo $ac_n "checking for assembler parts""... $ac_c" 1>&6
-echo "configure:1426: checking for assembler parts" >&5
-case "$CRYPTO" in
-  Blowfish) cat >> confdefs.h <<\EOF
-#define Crypto_Blowfish 1
-EOF
-
+echo "configure:1587: checking for assembler parts" >&5
   if test $e -eq 1 -a -f cipe/bf-$ARCH.S; then
     cat >> confdefs.h <<\EOF
 #define ASM_BF_Crypt 1
@@ -1435,39 +1591,18 @@ EOF
 
     ASMOBJS=bf-$ARCH.o
   fi
-  CCOBJS=bf.o
-  ;;
-  IDEA) cat >> confdefs.h <<\EOF
-#define Crypto_IDEA 1
-EOF
-
-  if test $e -eq 1 -a -f cipe/idea-$ARCH.S; then
-    cat >> confdefs.h <<\EOF
-#define ASM_Idea_Crypt 1
-EOF
-
-    ASMOBJS=idea-$ARCH.o
-  fi
-  CCOBJS=idea0.o
-  ;;
-esac
+  CCOBJS="$CCOBJS bf.o"
 if test "$ASMOBJS" ; then echo "$ac_t""$ASMOBJS" 1>&6 ; else echo "$ac_t""none" 1>&6 ; fi
-
-
-case "$VERS" in
-1|2) CRCOBJS=crc.o ; CRC32OBJS=crc32.o ;;
-*)   CRCOBJS=crc32.o ; CRC32OBJS= ;;
-esac
 
 for ac_func in mlock mlockall
 do
 echo $ac_n "checking for $ac_func""... $ac_c" 1>&6
-echo "configure:1466: checking for $ac_func" >&5
+echo "configure:1601: checking for $ac_func" >&5
 if eval "test \"`echo '$''{'ac_cv_func_$ac_func'+set}'`\" = set"; then
   echo $ac_n "(cached) $ac_c" 1>&6
 else
   cat > conftest.$ac_ext <<EOF
-#line 1471 "configure"
+#line 1606 "configure"
 #include "confdefs.h"
 /* System header to define __stub macros and hopefully few prototypes,
     which can conflict with char $ac_func(); below.  */
@@ -1490,7 +1625,7 @@ $ac_func();
 
 ; return 0; }
 EOF
-if { (eval echo configure:1494: \"$ac_link\") 1>&5; (eval $ac_link) 2>&5; } && test -s conftest${ac_exeext}; then
+if { (eval echo configure:1629: \"$ac_link\") 1>&5; (eval $ac_link) 2>&5; } && test -s conftest${ac_exeext}; then
   rm -rf conftest*
   eval "ac_cv_func_$ac_func=yes"
 else
@@ -1541,7 +1676,7 @@ fi
 if test "$BUILD_PKCIPE" ; then
 
 echo $ac_n "checking for OpenSSL""... $ac_c" 1>&6
-echo "configure:1545: checking for OpenSSL" >&5
+echo "configure:1680: checking for OpenSSL" >&5
 H=openssl/ssl.h
 for i in /usr/local /local /opt /usr ; do         for j in / /ssl /openssl /ssleay ; do             test -z "$SSLINCS" -a -f $i$j/include/$H && SSLINCS="$i$j/include"
     test -z "$SSLINCS" -a -f $i/include$j/$H && SSLINCS="$i/include$j"
@@ -1552,18 +1687,22 @@ for i in /usr/local /local /opt /usr ; do         for j in / /ssl /openssl /ssle
   done
 done
 if test "$SSLINCS" -a "$SSLLIBS" ; then
+  SSLINCS=`echo $SSLINCS | sed 's,//,/,g;s,/$,,'`
+  SSLLIBS=`echo $SSLLIBS | sed 's,//,/,g;s,/$,,'`
   echo "$ac_t""includes $SSLINCS, libs $SSLLIBS" 1>&6
-  CPPFLAGS="-I$SSLINCS $CPPFLAGS"
-  LIBS="-L$SSLLIBS -lcrypto -ldl $LIBS"
-else
-  echo "$ac_t""no" 1>&6
-  BUILD_PKCIPE=""
-fi
-SSLBIN=`dirname $SSLLIBS`/bin
-# Extract the first word of "openssl", so it can be a program name with args.
+  if test "$SSLINCS" != "/usr/include" ; then
+    CPPFLAGS="-I$SSLINCS $CPPFLAGS"
+  fi
+  if test "$SSLLIBS" != "/usr/lib" ; then
+    LIBS="-L$SSLLIBS -lcrypto -ldl $LIBS"
+  else
+    LIBS="-lcrypto -ldl $LIBS"
+  fi
+  SSLBIN=`dirname $SSLLIBS`/bin
+  # Extract the first word of "openssl", so it can be a program name with args.
 set dummy openssl; ac_word=$2
 echo $ac_n "checking for $ac_word""... $ac_c" 1>&6
-echo "configure:1567: checking for $ac_word" >&5
+echo "configure:1706: checking for $ac_word" >&5
 if eval "test \"`echo '$''{'ac_cv_path_OPENSSL'+set}'`\" = set"; then
   echo $ac_n "(cached) $ac_c" 1>&6
 else
@@ -1596,19 +1735,23 @@ else
   echo "$ac_t""no" 1>&6
 fi
 
-test "$OPENSSL" = "no" && { echo "configure: error: openssl binary not found" 1>&2; exit 1; }
-echo $ac_n "checking OpenSSL version""... $ac_c" 1>&6
-echo "configure:1602: checking OpenSSL version" >&5
-set `$OPENSSL version`
-ov="$2"
-echo "$ac_t""$ov" 1>&6
-case "$ov" in
-0.9.[6-9]*) ;;
-0.*) echo "configure: warning: Must have OpenSSL 0.9.6 or later" 1>&2
-     BUILD_PKCIPE="" ;;
-*)   echo "configure: warning: Unknown OpenSSL version" 1>&2
-     BUILD_PKCIPE="" ;;
-esac
+  test "$OPENSSL" = "no" && { echo "configure: error: openssl binary not found" 1>&2; exit 1; }
+  echo $ac_n "checking OpenSSL version""... $ac_c" 1>&6
+echo "configure:1741: checking OpenSSL version" >&5
+  set `$OPENSSL version`
+  ov="$2"
+  echo "$ac_t""$ov" 1>&6
+  case "$ov" in
+   0.9.[6-9]*) ;;
+   0.*) echo "configure: warning: Must have OpenSSL 0.9.6 or later" 1>&2
+        BUILD_PKCIPE="" ;;
+   *)   echo "configure: warning: Unknown OpenSSL version" 1>&2
+        BUILD_PKCIPE="" ;;
+  esac
+else
+  echo "$ac_t""no" 1>&6
+  BUILD_PKCIPE=""
+fi
 test "$BUILD_PKCIPE" || echo "configure: warning: not building PKCIPE" 1>&2
 
 fi
@@ -1782,7 +1925,6 @@ s%@oldincludedir@%$oldincludedir%g
 s%@infodir@%$infodir%g
 s%@mandir@%$mandir%g
 s%@VERSION@%$VERSION%g
-s%@PVERSION@%$PVERSION%g
 s%@PVNOTE@%$PVNOTE%g
 s%@CC@%$CC%g
 s%@CPP@%$CPP%g
@@ -1790,7 +1932,12 @@ s%@TEXINFO@%$TEXINFO%g
 s%@MAKEINFO@%$MAKEINFO%g
 s%@MAKE@%$MAKE%g
 s%@KSRC@%$KSRC%g
+s%@KOBJ@%$KOBJ%g
 s%@KINC@%$KINC%g
+s%@ASMOBJS@%$ASMOBJS%g
+s%@CCOBJS@%$CCOBJS%g
+s%@KVERS@%$KVERS%g
+s%@ALL@%$ALL%g
 s%@KCPPFLAGS@%$KCPPFLAGS%g
 s%@KCFLAGS@%$KCFLAGS%g
 s%@KDEFS@%$KDEFS%g
@@ -1800,16 +1947,12 @@ s%@UCFLAGS@%$UCFLAGS%g
 s%@UDEFS@%$UDEFS%g
 s%@ULDFLAGS@%$ULDFLAGS%g
 s%@ULIBS@%$ULIBS%g
-s%@KVERS@%$KVERS%g
 s%@KCC@%$KCC%g
 s%@VERS@%$VERS%g
 s%@CRYPTO@%$CRYPTO%g
 s%@MODULE@%$MODULE%g
+s%@IMODULE@%$IMODULE%g
 s%@CIPED@%$CIPED%g
-s%@ASMOBJS@%$ASMOBJS%g
-s%@CCOBJS@%$CCOBJS%g
-s%@CRCOBJS@%$CRCOBJS%g
-s%@CRC32OBJS@%$CRC32OBJS%g
 s%@OPENSSL@%$OPENSSL%g
 s%@BUILD@%$BUILD%g
 s%@BUILD_PKCIPE@%$BUILD_PKCIPE%g

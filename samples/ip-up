@@ -33,6 +33,7 @@ now=`date "+%b %d %T"`
 echo "$now UP   $*" >> /var/log/cipe.log
 
 # Create/update PID file. Note: PKCIPE needs this.
+# You can instead use the piddir option with the right path.
 echo "$3 $1" >/var/run/cipe/${6:-$1}.pid
 
 # Trigger the key exchange procedure, useful when we're using SOCKS
@@ -51,7 +52,12 @@ echo "$3 $1" >/var/run/cipe/${6:-$1}.pid
 # Proxy-ARP the peer's address on eth0
 #arp -i eth0 -Ds $5 eth0 pub
 
+# For Linux 2.4: Prox-ARP the whole network behind the peer.
+# Do this after setting up the route.
+#echo 1 >/proc/sys/net/ipv4/conf/$1/proxy_arp
+
 # Evil tricks department: masquerade the CIPE peer's /24 network to our IP
+# (shown here in ipfwadm syntax for 2.0)
 #NA=`expr $5 : '\([0-9]*\.[0-9]*\.[0-9]*\.\)'`
 #ipfwadm -F -a accept -m -b -S $NA.0/24 -D 0.0.0.0/0
 # the usual way for this would be a case selection on $5 or $6, however

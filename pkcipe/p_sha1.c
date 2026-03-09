@@ -10,8 +10,9 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: p_sha1.c,v 1.2 2000/12/05 19:21:11 olaf Exp $ */
+/* $Id: p_sha1.c,v 1.3 2002/05/30 11:40:18 olaf Exp $ */
 
+#include <string.h>
 #include <sys/mman.h>
 #include <openssl/hmac.h>
 #include "pkcipe.h"

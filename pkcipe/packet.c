@@ -10,9 +10,10 @@
    as published by the Free Software Foundation; either version
    2 of the License, or (at your option) any later version.
 */
-/* $Id: packet.c,v 1.10 2000/12/05 19:21:11 olaf Exp $ */
+/* $Id: packet.c,v 1.12 2002/05/30 11:40:18 olaf Exp $ */
 
 #include <alloca.h>
+#include <string.h>
 #include <unistd.h>
 #include <sys/uio.h>
 #include <openssl/evp.h>
@@ -76,7 +77,7 @@ void setRecvKey(const unsigned char *key)
            hexstr(key, EVP_CIPHER_key_length(&encRecvCtx)) : "*"));
 }
 
-int packetSend(int fd, unsigned char *d, int len)
+int packetSendP(int fd, unsigned char *d, int len, int prot)
 {
     int i, ll;
     unsigned char hb[3];
@@ -89,13 +90,21 @@ int packetSend(int fd, unsigned char *d, int len)
     hb[0]='*';
     hb[1]=(len>>8)^0x50;
     hb[2]=(len&255)^0x50;
-    for (c=i=0; i<len; ++i)
-	c+=d[i];
-    d[len++]=c;
-
     debug((DEB_PKT,
 	   "packetSend: %02x %02x %02x (%d)",
 	   hb[0], hb[1], hb[2], len));
+    if (prot<3) {
+        for (c=i=0; i<len; ++i)
+            c+=d[i];
+        d[len++]=c;
+    } else {
+        EVP_MD_CTX md;
+        EVP_DigestInit(&md, EVP_sha1());
+        EVP_DigestUpdate(&md, d, len);
+        EVP_DigestFinal(&md, d+len, NULL);
+        len+=20;
+    }
+
     if (*d&PKTF_SIGNED) {
 	EVP_SignUpdate(&signCtx, d, len);
 	debug((DEB_SIGN, "SignUpdate %d", len));
@@ -130,7 +139,7 @@ int packetSend(int fd, unsigned char *d, int len)
 	Log(LOG_ERR, "packetSend: writev: %m");
         return -1;
     }
-    d[len-1]=0; /* make the buffer re-usable as string */
+    d[len-(prot<3?1:20)]=0; /* make the buffer re-usable as string */
     return i;
 }
 
@@ -140,7 +149,7 @@ int packetSendBN(int fd, int typ, const BIGNUM *a)
     unsigned char *b;
 
     l=BN_num_bytes(a);
-    if (!(b=alloca(l+2)))
+    if (!(b=alloca(l+22)))
 	return -1;
     b[0]=typ;
     BN_bn2bin(a, b+1);
@@ -148,7 +157,7 @@ int packetSendBN(int fd, int typ, const BIGNUM *a)
     return packetSend(fd, b, l+1);
 }
 
-int packetRecv(int fd, unsigned char *d, int len)
+int packetRecvP(int fd, unsigned char *d, int len, int prot)
 {
     int e, i, ll;
     unsigned char hb[3];
@@ -176,7 +185,7 @@ int packetRecv(int fd, unsigned char *d, int len)
 	return -1;
     }
 
-    ++ll;
+    ll+=(prot<3?1:20);
     if (encRecv) {
 	unsigned char *b0=alloca(ll);
 	if (!b0) {
@@ -212,14 +221,26 @@ int packetRecv(int fd, unsigned char *d, int len)
     if (debugging&DEB_PDUMP)
 	hexdump(d, ll);
 #endif
-    --ll;
-    for (e=i=0; i<ll; ++i)
-	e+=d[i];
-    if ((e&255)!=d[ll]) {
-        Log(LOG_ERR, "packetRecv: checksum mismatch");
-	return -1;
+    if (prot<3) {
+        --ll;
+        for (e=i=0; i<ll; ++i)
+            e+=d[i];
+        if ((e&255)!=d[ll]) {
+            Log(LOG_ERR, "packetRecv: checksum mismatch");
+            return -1;
+        }
+    } else {
+        EVP_MD_CTX md;
+        char cs[20];
+        ll-=20;
+        EVP_DigestInit(&md, EVP_sha1());
+        EVP_DigestUpdate(&md, d, ll);
+        EVP_DigestFinal(&md, cs, NULL);
+        if (memcmp(cs, d+ll, 20)) {
+            Log(LOG_ERR, "packetRecv: checksum mismatch");
+            return -1;
+        }
     }
-
     d[ll]=0;
     return ll;
 }

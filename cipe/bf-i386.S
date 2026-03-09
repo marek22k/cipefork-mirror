@@ -4,7 +4,7 @@
 
 	This code is in the public domain.
 
-	$Id: bf-i386.S,v 1.6 2000/11/16 16:45:00 olaf Exp $
+	$Id: bf-i386.S,v 1.8 2003/03/01 22:54:41 olaf81825 Exp $
 */
 
 #ifdef ASM_BF_Crypt
@@ -15,6 +15,9 @@
 
 /* This header just defines ENTRY to make an appropriate global symbol */
 #include <linux/linkage.h>
+#ifndef SYMBOL_NAME
+#define SYMBOL_NAME(s) s
+#endif
 
 /* Look for CONFIG_X86_BSWAP (defined for 486 and up) */
 #include <linux/config.h>
@@ -251,6 +254,9 @@ ukb:
 	movl	key_push, %edi
 	movl	%edi, %esi
 	call	blowfish
+#ifdef BF_YIELD
+	/* XXX: how do we do this: if (current->need_resched) schedule(); */
+#endif
 	popl	%edi
 	xchgl	%ebx, %ecx
 	movl	%ebx, (%edi)

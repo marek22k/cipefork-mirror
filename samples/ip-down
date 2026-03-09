@@ -14,6 +14,7 @@ now=`date "+%b %d %T"`
 echo "$now DOWN $*" >> /var/log/cipe.log
 
 # remove the daemon PID file
+# not to use with piddir or stayalive option
 rm -f /var/run/cipe/$6.pid /var/run/cipe/$1.pid
 
 # If the system runs gated, tell it what has happened
